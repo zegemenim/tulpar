@@ -113,3 +113,10 @@ def test_cift_dokunus_mesaji_iki_kez_gondermez(istemci, servis, monkeypatch):
     ilk.join(5)
     t.join(5)
     assert giden == ["gelemem"] and ikinci["kod"] == 409
+
+
+def test_olmayan_secenek_baska_secenegi_gondermez(istemci, kopru):
+    tid = taslak()
+    for sira in (-1, 2, "0"):
+        assert istemci.post(f"/taslak/{tid}/gonder", json={"secenek": sira}).status_code == 400
+    assert kopru == [] and len(db.taslaklar("bekliyor")) == 1

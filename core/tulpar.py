@@ -408,7 +408,10 @@ def _taslak_gonder(tid, govde):
     if not t:
         raise HTTPException(404, "bekleyen taslak yok")
     secenekler = t["mesajlar"]
-    mesajlar = govde.get("mesajlar") or (secenekler[govde.get("secenek", 0)]["mesajlar"] if secenekler else [])
+    sira = govde.get("secenek", 0)
+    if not govde.get("mesajlar") and not (isinstance(sira, int) and 0 <= sira < max(len(secenekler), 1)):
+        raise HTTPException(400, "böyle bir seçenek yok")
+    mesajlar = govde.get("mesajlar") or (secenekler[sira]["mesajlar"] if secenekler else [])
     if not mesajlar:
         raise HTTPException(400, "gönderilecek mesaj yok")
     if any("[" in m["metin"] and "]" in m["metin"] for m in mesajlar if not m.get("cikartma")):
