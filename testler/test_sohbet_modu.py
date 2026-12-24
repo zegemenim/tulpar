@@ -9,3 +9,33 @@ def test_secilmemis_grup_uygulamada_gorundugu_gibi_onemli_sayilir(istemci, servi
     uygulamada = {s["sohbet_id"]: s["mod"] for s in istemci.get("/sohbetler").json()}
     assert uygulamada == {"yeni@g.us": "onemli", "kisi@s.whatsapp.net": "tam"}
     assert {k: servis.sohbet_modu(k) for k in uygulamada} == uygulamada
+
+
+def test_kapali_sohbetin_mesaji_saklanmaz_ve_okunmaz(istemci, servis, model, zamanlayici):
+    istemci.post("/sohbet/kapali@g.us/mod", json={"mod": "kapali"})
+    m = mesaj("gizli", sohbet_id="kapali@g.us", grup=True)
+    istemci.post("/mesaj", json=m)
+    assert db.oku("SELECT * FROM mesajlar") == [] and zamanlayici == [] and model.istekler == []
+
+
+def test_sirada_beklerken_kapatilan_sohbet_modele_gosterilmez(istemci, servis, model, zamanlayici):
+    m = mesaj("gizli")
+    istemci.post("/mesaj", json=m)
+    istemci.post(f"/sohbet/{m['sohbet_id']}/mod", json={"mod": "kapali"})
+    servis._grup[m["sohbet_id"]]["son"] = 0
+    zamanlayici.pop().fn(m["sohbet_id"])
+    assert model.istekler == [] and eleme(m["id"]) == {"atla": "kapali"}
+
+
+def test_taslak_beklerken_kapatilan_sohbete_taslak_yazilmaz(istemci, servis, model):
+    m = mesaj("geliyor musun")
+    db.mesaj_kaydet(m)
+    servis._sohbet[m["sohbet_id"]] = {"son": 0, "eleme": 0, "gelenler": [m], "zamanlayici": True}
+    istemci.post(f"/sohbet/{m['sohbet_id']}/mod", json={"mod": "kapali"})
+    servis.taslak_yap(m["sohbet_id"], "x")
+    assert model.istekler == [] and db.taslaklar("bekliyor") == []
+
+
+def test_kapali_liste_okunamiyorsa_hicbir_sohbet_okunmaz(servis):
+    (servis.VERI / "haric.json").write_text('{"sohbetler": ["a@')
+    assert servis.kapali_mi("kisi@s.whatsapp.net")

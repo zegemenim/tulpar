@@ -64,8 +64,16 @@ def sohbet_modu(sohbet_id):
         return varsayilan
 
 
+def kapali_mi(sohbet_id):
+    """Köprü kapalı sohbeti zaten iletmez; burası, sohbet kapatılmadan önce sıraya girmiş mesajlar içindir."""
+    try:
+        return sohbet_id in egitim_verisi.haric()
+    except (OSError, ValueError):
+        return True  # liste okunamıyorsa okuma
+
+
 app.include_router(uygulama.router, dependencies=[Depends(yetki)])
-uygulama.bagla(kuyruk, ISTEM, bugun, lambda m: taslak.hazirla(kuyruk, m["sohbet_id"], m.get("sohbet_adi"), [m]))
+uygulama.bagla(kuyruk, ISTEM, bugun, lambda m: None if kapali_mi(m["sohbet_id"]) else taslak.hazirla(kuyruk, m["sohbet_id"], m.get("sohbet_adi"), [m]))
 
 
 def _toplama_sn(m):
@@ -132,6 +140,12 @@ def sahip_emojileri():
 def ele(m, toplu=None):
     """Bir mesajı değerlendir; sonucu kaydet ve gerekiyorsa taslak sırasına koy.
     toplu: grupta art arda gelen mesajlar; hepsi tek seferde okunur, sonuç son mesaja (m) yazılır."""
+    if kapali_mi(m["sohbet_id"]):  # beklerken kapatılmış: modele gösterme
+        for x in (toplu or [m]):
+            db.eleme_kaydet(x["id"], {"atla": "kapali"})
+        with _kilit:
+            _sohbet[m["sohbet_id"]]["eleme"] -= 1
+        return
     kaynak = m.get("sohbet_adi") or m.get("gonderen_adi") or "?"
     if m.get("grup"):
         kaynak = f"{kaynak} (grup), yazan: {m.get('gonderen_adi')}"
@@ -232,7 +246,7 @@ def taslak_yap(sohbet_id, sohbet_adi):
             bekle = None
     if bekle:
         return zamanla(sohbet_id, sohbet_adi, bekle)
-    if not gelenler:
+    if not gelenler or kapali_mi(sohbet_id):
         return
     try:
         tid = taslak.hazirla(kuyruk, sohbet_id, sohbet_adi, gelenler)
@@ -303,6 +317,8 @@ def mesaj(m: dict = Body(...)):
     for alan in ("id", "sohbet_id", "metin"):
         if not m.get(alan):
             raise HTTPException(400, f"{alan} eksik")
+    if kapali_mi(m["sohbet_id"]):
+        return {"tamam": True}
     db.mesaj_kaydet(m)
     if not m.get("gecmis") and not m["sohbet_id"].endswith(("@newsletter", "@broadcast")):
         yon = "GİDEN (sen)" if m.get("benden") else "GELEN"
