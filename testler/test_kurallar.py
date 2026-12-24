@@ -85,6 +85,18 @@ def test_kime_soylendi(metin, grup, beklenen):
     assert kurallar.kime(metin, grup) == beklenen
 
 
+@pytest.mark.parametrize("metin", ["Merhaba, yarın kim geliyor", "Tamam, ben hallederim", "Duyuru, ders 10:00'da"])
+def test_soze_selamla_baslamak_baskasina_hitap_sayilmaz(metin):
+    assert kurallar.kime(metin, True) == "belirsiz"
+
+
+def test_adi_iceren_baska_sozcuk_isi_sahibe_yazmaz(monkeypatch):
+    monkeypatch.setattr(kurallar, "SAHIP_ADLARI", ["ali"])
+    assert kurallar.kime("Mert sen ekmek alıyorsun değil mi", True) == "baskasi"  # "alıyorsun" Ali değil
+    for m in ("Mert sen Ali'ye sor", "Mert sen aliye sor", "Alicim bakar mısın", "Ali bakar mısın"):
+        assert kurallar.kime(m, True) == "sahip", m
+
+
 def test_baskasina_verilen_is_sahibe_yazilmaz():
     s = kurallar.uygula({"onem": "yuksek", "aksiyon": "claude_gorev"}, "Mert sen siteyi düzelt", True)
     assert (s["aksiyon"], s["onem"], s["kime"]) == ("yok", "dusuk", "baskasi")

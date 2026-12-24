@@ -9,7 +9,6 @@ import unicodedata
 
 import sahip
 
-SAHIP_ADLARI = sahip.ADLAR
 ASISTAN_ADLARI = ["tulpar", "kahya", "kâhya"]
 
 
@@ -20,6 +19,9 @@ def sade(metin):
     m = metin.replace("İ", "i").replace("I", "ı").lower()
     m = m.translate(str.maketrans("çğıöşüâî", "cgiosuai"))
     return "".join(k for k in unicodedata.normalize("NFKD", m) if not unicodedata.combining(k))
+
+
+SAHIP_ADLARI = [re.escape(sade(a)) for a in sahip.ADLAR if a.strip()]
 
 
 # --- Güvenlik kuralları: (ad, açıklama, eşleşme fonksiyonu) ---
@@ -86,18 +88,35 @@ def guvenlik_kontrol(metin):
 TOPLU = r"\b(arkadaslar|herkes|millet|ekip|gencler|cocuklar|hepiniz|herkesin)\b"
 
 
+# "Merhaba, yarın..." / "Tamam, geliyorum": virgülden önceki söz bir kişi adı değil
+HITAP_DEGIL = {"merhaba", "merhabalar", "selam", "selamlar", "gunaydin", "evet", "hayir", "yok", "tamam", "peki", "olur", "aynen", "tabii",
+               "tesekkurler", "sagol", "lutfen", "bence", "ama", "ayrica", "sonra", "bugun", "yarin", "dun", "aksam", "hocam", "duyuru", "not", "acil"}
+# ad + Türkçe ek: "Ali'ye", "Ali'nin", "Alicim"; "alıyorum" (sade hali "aliyorum") Ali değildir
+AD_EKI = r"(['’]\w+|y?[aeiu]|n?[iu]n|[dt][ae]n?|y?l[ae]|c[iu]m|c[iu]g[iu]m)?\b"
+
+
+def _baskasina_hitap(metin):
+    """"Ahmet sen ...", "Ahmet, ...", "@Ahmet": başka birine hitap."""
+    if re.match(r"\s*@\S+", metin):
+        return True
+    m = re.match(r"\s*([A-ZÇĞİÖŞÜ][a-zçğıöşü]+)(\s*,|\s+sen\b|\s+siz\b)", metin)
+    return bool(m) and sade(m.group(1)) not in HITAP_DEGIL
+
+
 def kime(metin, grup):
     """'sahip' | 'herkes' | 'baskasi' | 'belirsiz'"""
     s = sade(metin)
-    if re.search(r"@\s*(" + "|".join(SAHIP_ADLARI) + r")\b", s) or any(re.search(rf"\b{a}", s) for a in SAHIP_ADLARI):
+    if re.search(r"@\s*(" + "|".join(SAHIP_ADLARI) + r")\b", s) or any(re.search(rf"\b{a}{AD_EKI}", s) for a in SAHIP_ADLARI):
         return "sahip"
     if not grup:
         return "sahip"
-    if re.search(TOPLU, s):
+    benzer_ad = any(re.search(rf"\b{a}", s) for a in SAHIP_ADLARI)  # adın geçtiği ama ekinden emin olunamayan yazım
+    if re.search(TOPLU, s) and not benzer_ad:
         return "herkes"
-    # "Ahmet sen ...", "Ahmet, ...", "@Ahmet": başka birine hitap
-    if re.match(r"\s*@?\s*[A-ZÇĞİÖŞÜ][a-zçğıöşü]+(\s*,|\s+sen\b|\s+siz\b)", metin) or re.match(r"\s*@\S+", metin):
+    if _baskasina_hitap(metin):
         return "baskasi"
+    if benzer_ad:  # kaçırmaktansa sahibe say
+        return "sahip"
     return "belirsiz"
 
 
