@@ -174,3 +174,18 @@ def test_tulpar_yeniden_baslarken_gelen_mesaj_kaybolmaz(kopru):
     kopru.tulpar_ac()
     bekle_kadar(lambda: kopru.gelen)
     assert [m["metin"] for m in kopru.gelen] == ["tam o sırada"]
+
+
+def test_haric_kisi_diger_kimligiyle_de_okunmaz(kopru):
+    kopru.tulpar_ac()
+    kopru.haric("kapali@s.whatsapp.net")
+    kopru.onayla()
+    kopru.mesaj_gelsin("gizli", jid="123@lid", remoteJidAlt="kapali@s.whatsapp.net")
+    gecmis = {"olay": "messaging-history.set", "veri": {"messages": [
+        {"key": {"remoteJid": "123@lid", "remoteJidAlt": "kapali@s.whatsapp.net", "id": "G1"}, "message": {"conversation": "eski gizli"}, "messageTimestamp": 1},
+        {"key": {"remoteJid": "kisi@s.whatsapp.net", "id": "G2"}, "message": {"conversation": "eski açık"}, "messageTimestamp": 1}]}}
+    kopru.p.stdin.write(json.dumps(gecmis) + "\n")
+    kopru.p.stdin.flush()
+    kopru._bekle("islendi")
+    assert [m["metin"] for m in kopru.gelen] == ["eski açık"]
+    assert "diger_kimlik" not in kopru.gelen[0]
