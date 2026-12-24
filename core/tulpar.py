@@ -26,7 +26,7 @@ from kuyruk import Is, Kuyruk, log
 
 VERI = pathlib.Path.home() / "tulpar/veri"
 ANAHTAR_YOL = VERI / "anahtar"
-if not ANAHTAR_YOL.exists():
+if not ANAHTAR_YOL.exists() or not ANAHTAR_YOL.read_text().strip():  # boş anahtar, anahtarsız isteği geçerli sayardı
     ANAHTAR_YOL.write_text(secrets.token_urlsafe(32))
     ANAHTAR_YOL.chmod(0o600)
 ANAHTAR = ANAHTAR_YOL.read_text().strip()
@@ -52,7 +52,7 @@ def yetki(istek: Request):
     ip = ipaddress.ip_address(istek.client.host)
     if not any(ip in ag for ag in IZINLI_AG):
         raise HTTPException(403, "izinsiz ağ")
-    if not secrets.compare_digest(istek.headers.get("x-tulpar-anahtar", ""), ANAHTAR):
+    if not secrets.compare_digest(istek.headers.get("x-tulpar-anahtar", "").encode(), ANAHTAR.encode()):
         raise HTTPException(401, "anahtar yok veya yanlış")
 
 

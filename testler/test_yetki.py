@@ -1,5 +1,10 @@
 """API anahtarı ve ağ denetimi."""
+import os
+import subprocess
+import sys
+
 import pytest
+from conftest import KOK
 from fastapi.testclient import TestClient
 
 YOLLAR = [("get", "/durum"), ("get", "/taslaklar"), ("get", "/onemli"), ("get", "/ana"), ("get", "/sohbetler"), ("get", "/pano"),
@@ -31,3 +36,20 @@ def test_her_uc_anahtar_ister(servis):
             if y.status_code not in (401,):
                 acik.add((yol, y.status_code))
     assert acik == {("/uygulama/vosk-tr.zip", 404)}
+
+
+def test_harf_disi_karakterli_anahtar_401_alir(servis):
+    i = TestClient(servis.app, client=("127.0.0.1", 1))
+    assert i.get("/durum", headers={"x-tulpar-anahtar": "şifre".encode()}).status_code == 401
+
+
+def test_bos_anahtar_dosyasi_kapiyi_acmaz(tmp_path):
+    """Dosya boş kaldıysa (disk dolu, yarım yazım) servis açılırken yeni anahtar üretilir."""
+    yol = tmp_path / "tulpar/veri/anahtar"
+    yol.parent.mkdir(parents=True)
+    yol.write_text("\n")
+    p = subprocess.Popen([sys.executable, "-c", "import tulpar; assert len(tulpar.ANAHTAR) > 30"], cwd=KOK / "core",
+                         env={**os.environ, "HOME": str(tmp_path), "PYTHONDONTWRITEBYTECODE": "1"}, stderr=subprocess.PIPE, text=True)
+    _, hata = p.communicate(timeout=60)
+    assert p.returncode == 0, hata
+    assert len(yol.read_text()) > 30 and yol.stat().st_mode & 0o777 == 0o600
