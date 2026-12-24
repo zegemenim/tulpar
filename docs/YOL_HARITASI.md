@@ -75,4 +75,4 @@ Karar: "sesi aç", "müziği durdur" gibi basit komutlar Gemma'ya hiç gitmez. �
 
 ## Notlar
 - Donanım: RAM yükseltmesi ileride (2×32 GB DDR4-3200 SO-DIMM, Çin'den yolcu beraberinde en uygun)
-- Repo şimdilik private; kişisel bilgiler `~/tulpar/veri/sahip.json` içinde, repoda yok
+- Repo herkese açık; kişisel bilgiler `~/tulpar/veri/sahip.json` içinde, repoda yok
