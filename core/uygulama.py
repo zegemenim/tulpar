@@ -30,6 +30,7 @@ from kuyruk import Is, log
 
 VERI = pathlib.Path.home() / "tulpar/veri"
 router = APIRouter()
+_onay_kilit = threading.Lock()
 _baglam = {}  # kuyruk ve istemler tulpar.py'den bağlanır
 
 
@@ -138,7 +139,10 @@ def onay_karar(oid: int, govde: dict = Body(...)):
         db.yaz("UPDATE onaylar SET durum='bekliyor', karar=NULL WHERE id=?", oid)
         return {"tamam": True}
     durum = "onaylandi" if karar == "onay" else "reddedildi"
-    db.yaz("UPDATE onaylar SET durum=?, karar=? WHERE id=?", durum, time.time(), oid)
+    with _onay_kilit:  # çift dokunuş: aynı iş iki kez başlamasın, görev iki kez eklenmesin
+        if karar == "onay" and db.oku("SELECT durum FROM onaylar WHERE id=?", oid)[0]["durum"] == "onaylandi":
+            return {"tamam": True}
+        db.yaz("UPDATE onaylar SET durum=?, karar=? WHERE id=?", durum, time.time(), oid)
     if karar == "onay" and o["tur"] == "takvim":
         v = json.loads(o["veri"] or "{}")
         zaman = " ".join(x for x in (v.get("tarih"), v.get("saat")) if x) or None
@@ -149,6 +153,7 @@ def onay_karar(oid: int, govde: dict = Body(...)):
         if v.get("klasor"):  # konuşmadan gelen iş: proje ve konuşma seçilmiş, Mac'te başlat
             durum = claude_kod.baslat(v, v.get("sohbet"), oid)
             if not str(durum).startswith("baslatildi"):
+                db.yaz("UPDATE onaylar SET durum='bekliyor', karar=NULL WHERE id=?", oid)  # Mac açılınca yeniden onaylanabilsin
                 raise HTTPException(502, f"Claude Code başlatılamadı: {durum}")
         else:  # WhatsApp'tan gelen iş isteği: şimdilik görev listesine
             db.yaz("INSERT INTO gorevler (metin,zaman,kaynak,olusturma) VALUES (?,?,?,?)",
