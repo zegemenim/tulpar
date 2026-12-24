@@ -319,6 +319,9 @@ def mesaj(m: dict = Body(...)):
             raise HTTPException(400, f"{alan} eksik")
     if kapali_mi(m["sohbet_id"]):
         return {"tamam": True}
+    eski = db.oku("SELECT eleme FROM mesajlar WHERE id=?", m["id"])
+    if eski and "gecmis" not in (eski[0]["eleme"] or ""):  # köprü yeniden bağlanınca aynı mesajı tekrar iletebilir: ikinci kart/taslak açma
+        return {"tamam": True}
     db.mesaj_kaydet(m)
     if not m.get("gecmis") and not m["sohbet_id"].endswith(("@newsletter", "@broadcast")):
         yon = "GİDEN (sen)" if m.get("benden") else "GELEN"

@@ -118,3 +118,13 @@ def test_yaziya_dokulmemis_ses_yeniden_baslayinca_dokulur(servis, model, monkeyp
     bekle_kadar(lambda: eleme(m["id"]))
     assert "akşam beni ara" in model.istekler[0]
     assert not dosya.exists()
+
+
+def test_ayni_mesaj_ikinci_kez_gelirse_yeniden_islenmez(servis, istemci, zamanlayici):
+    m = mesaj("yarın toplantı var")
+    istemci.post("/mesaj", json=m)
+    db.eleme_kaydet(m["id"], {"onem": "yuksek"})
+    istemci.post("/mesaj", json=m)
+    istemci.post("/mesaj", json={**m, "gecmis": True})
+    assert len(servis._grup[m["sohbet_id"]]["mesajlar"]) == 1
+    assert eleme(m["id"])["onem"] == "yuksek"
