@@ -1,0 +1,32 @@
+"""Tulpar'la konuşma: araçlar, onay ve hızlı yol."""
+import json
+import threading
+
+import db
+from conftest import mesaj
+
+
+def konus(istemci, metin, sohbet_id=None):
+    y = istemci.post("/konus-akis", json={"metin": metin, "sohbet_id": sohbet_id})
+    return [json.loads(s) for s in y.text.splitlines()]
+
+
+def test_konusurken_istenen_taslak_kilitlenmez_ve_gonderilmez(istemci, model, kopru):
+    db.mesaj_kaydet(mesaj("yarın geliyor musun"))
+
+    def cevap(sistem, kullanici):
+        if "Hangi" in sistem or "hangi araç" in sistem:
+            return {"arac": "whatsapp_taslak", "parametreler": {"kisi": "Uydurma"}}
+        if "hangi sohbetin" in sistem:
+            return {"secim": 0, "emin": True}
+        if "Kişi adı" in kullanici:
+            return {"iliski": "arkadas"}
+        return {"ozet": "x", "secenekler": [{"etiket": "e", "mesajlar": [{"yanit_id": None, "metin": "gelirim"}]}]}
+    model.cevap = cevap
+    olaylar = []
+    t = threading.Thread(target=lambda: olaylar.extend(konus(istemci, "Uydurma'ya gelirim diye yaz")), daemon=True)
+    t.start()
+    t.join(5)
+    assert not t.is_alive(), "konuşma taslağı, taslak konuşmayı bekliyor"
+    assert any("onayını bekliyor" in (o.get("metin") or "") for o in olaylar)
+    assert len(db.taslaklar("bekliyor")) == 1 and kopru == []
