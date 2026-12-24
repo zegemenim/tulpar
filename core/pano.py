@@ -1,5 +1,6 @@
 """Cihazlar arası tek pano: en son kopyalanan metin tüm cihazlara eşitlenir; geçmiş 7 gün saklanır (veri/pano.jsonl).
 Şifre gibi duran tek parçalı metinler ve çok uzun metinler hiç kaydedilmez/eşitlenmez."""
+import hashlib
 import json
 import pathlib
 import threading
@@ -36,6 +37,19 @@ def uygun(metin):
 KOD_OMRU_SN = 600
 
 
+_kod_izleri = set()  # verilmiş kodların özetleri: telefon/Mac kendi panosundaki kodu geri yollayınca 7 günlük geçmişe girmesin
+
+
+def _iz(metin):
+    return hashlib.sha256((metin or "").strip().encode()).hexdigest()
+
+
+def _kaydet(g):
+    DOSYA.parent.mkdir(parents=True, exist_ok=True)
+    DOSYA.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in g) + "\n", encoding="utf-8")
+    DOSYA.chmod(0o600)
+
+
 def yaz(metin, kaynak, kod=False):
     """kod=True: doğrulama kodu; şifre denetimine takılmaz ama geçmişten 10 dk sonra silinir."""
     if kod and not (metin or "").strip():
@@ -43,21 +57,26 @@ def yaz(metin, kaynak, kod=False):
     if not kod and not uygun(metin):
         return False
     with _kilit:
+        if kod:
+            _kod_izleri.add(_iz(metin))
+        elif _iz(metin) in _kod_izleri:
+            return True
         if metin == _son["metin"]:
             return True
         _son.update(metin=metin, kaynak=kaynak, zaman=time.time())
         _son.pop("sona_erer", None)
         if kod:
             _son["sona_erer"] = time.time() + KOD_OMRU_SN
-        g = _yukle() + [dict(_son)]  # 7 günden eskiler her yazışta ayıklanır
-        DOSYA.parent.mkdir(parents=True, exist_ok=True)
-        DOSYA.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in g) + "\n")
-        DOSYA.chmod(0o600)
+        _kaydet(_yukle() + [dict(_son)])  # 7 günden eskiler her yazışta ayıklanır
     return True
 
 
 def oku():
     with _kilit:
+        if _son.get("sona_erer", float("inf")) <= time.time():  # süresi dolan doğrulama kodu: panodan da dosyadan da silinir
+            _son.update(metin="", kaynak="")
+            _son.pop("sona_erer")
+            _kaydet(_yukle())
         return dict(_son)
 
 
