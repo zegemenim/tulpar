@@ -1,4 +1,7 @@
 """Onaysız hiçbir şey gönderilmez; onaylanan taslak doğru sohbete, bir kez gider."""
+import json
+import threading
+
 import db
 from conftest import bekle_kadar, eleme, mesaj
 
@@ -90,3 +93,23 @@ def test_onay_karari_gorev_acar_ama_mesaj_gondermez(istemci, kopru):
     istemci.post(f"/onay/{oid}", json={"karar": "onay"})
     assert [(g["metin"], g["zaman"]) for g in istemci.get("/gorevler").json()] == [("Toplantı", "2030-05-06 18:00")]
     assert kopru == []
+
+
+def test_cift_dokunus_mesaji_iki_kez_gondermez(istemci, servis, monkeypatch):
+    tid, giden, devam = taslak(), [], threading.Event()
+
+    def yavas(istek, timeout=None):
+        giden.append(json.loads(istek.data)["metin"])
+        devam.wait(5)
+    monkeypatch.setattr(servis.urllib.request, "urlopen", yavas)
+    ilk = threading.Thread(target=lambda: istemci.post(f"/taslak/{tid}/gonder", json={"secenek": 1}))
+    ilk.start()
+    bekle_kadar(lambda: giden)
+    ikinci = {}
+    t = threading.Thread(target=lambda: ikinci.update(kod=istemci.post(f"/taslak/{tid}/gonder", json={"secenek": 1}).status_code))
+    t.start()
+    t.join(1)
+    devam.set()
+    ilk.join(5)
+    t.join(5)
+    assert giden == ["gelemem"] and ikinci["kod"] == 409

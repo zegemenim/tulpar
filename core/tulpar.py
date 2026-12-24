@@ -40,6 +40,7 @@ kuyruk = Kuyruk()
 app = FastAPI(title="Tulpar")
 _sohbet = {}  # sohbet_id -> son mesaj zamanı, elemesi süren mesaj sayısı, taslak bekleyen mesajlar
 _kilit = threading.Lock()
+_gonderiliyor = set()  # şu an gönderilen taslaklar
 
 
 def bugun():
@@ -391,6 +392,18 @@ def taslak_listesi(durum: str = "bekliyor"):
 @app.post("/taslak/{tid}/gonder", dependencies=[Depends(yetki)])
 def taslak_gonder(tid: int, govde: dict = Body(default={})):
     """sahibi onayladı. İstersen düzenlenmiş mesajlarla. Mesajlar sırayla, alıntılı gönderilir."""
+    with _kilit:  # çift dokunuş veya uygulamanın yeniden denemesi: gönderim sürerken ikinci istek aynı mesajı tekrar yollamasın
+        if tid in _gonderiliyor:
+            raise HTTPException(409, "bu taslak şu an gönderiliyor")
+        _gonderiliyor.add(tid)
+    try:
+        return _taslak_gonder(tid, govde)
+    finally:
+        with _kilit:
+            _gonderiliyor.discard(tid)
+
+
+def _taslak_gonder(tid, govde):
     t = next((x for x in db.taslaklar("bekliyor") if x["id"] == tid), None)
     if not t:
         raise HTTPException(404, "bekleyen taslak yok")
