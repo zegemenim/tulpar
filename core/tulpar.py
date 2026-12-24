@@ -239,11 +239,11 @@ def taslak_yap(sohbet_id, sohbet_adi):
         log(f"HATA taslak {sohbet_adi}: {e}")
 
 
-def _yeniden_ele(mesajlar):
+def _yeniden_ele(mesajlar, sesli=None):
     with _kilit:
         d = _sohbet.setdefault(mesajlar[-1]["sohbet_id"], {"son": 0, "eleme": 0, "gelenler": [], "zamanlayici": False})
         d["eleme"] += 1
-    threading.Thread(target=ele, args=(mesajlar[-1], mesajlar), daemon=True).start()
+    threading.Thread(target=sesli or ele, args=(mesajlar[-1],) if sesli else (mesajlar[-1], mesajlar), daemon=True).start()
 
 
 def yarim_kalanlari_al():
@@ -257,7 +257,11 @@ def yarim_kalanlari_al():
             continue
         m["grup"] = bool(m["grup"])
         m.pop("eleme", None)
-        if kurallar.guvenlik_kontrol(m["metin"]):
+        ses_yol = VERI / "ses" / f"{m['id']}.ogg"
+        if m["metin"].startswith("[sesli mesaj]") and re.fullmatch(r"[\w-]+", m["id"]) and ses_yol.exists():
+            m["ses_dosyasi"] = str(ses_yol)  # yazıya dökülemeden kapanmış: önce dök (ses dosyası da böylece silinir)
+            _yeniden_ele([m], sesliyse_dok_sonra_ele)
+        elif kurallar.guvenlik_kontrol(m["metin"]):
             _yeniden_ele([m])
         else:
             toplu.setdefault(m["sohbet_id"], []).append(m)

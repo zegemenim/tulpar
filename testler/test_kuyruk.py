@@ -3,7 +3,7 @@ import threading
 import time
 
 import db
-from conftest import bekle_kadar, eleme, mesaj
+from conftest import VERI, bekle_kadar, eleme, mesaj
 from kuyruk import Is, Kuyruk
 
 
@@ -105,3 +105,16 @@ def test_yeniden_baslayinca_ayni_sohbet_tek_degerlendirmede_okunur(servis, model
     bekle_kadar(lambda: all(eleme(m["id"]) for m in ms))
     assert len(model.istekler) == 2  # iki sıradan mesaj birlikte, şüpheli olan tek başına
     assert eleme(ms[2]["id"])["guvenlik"] == ["para_istegi"]
+
+
+def test_yaziya_dokulmemis_ses_yeniden_baslayinca_dokulur(servis, model, monkeypatch):
+    m = mesaj("[sesli mesaj]")
+    db.mesaj_kaydet(m)
+    dosya = VERI / "ses" / f"{m['id']}.ogg"
+    dosya.parent.mkdir(exist_ok=True)
+    dosya.write_bytes(b"uydurma")
+    monkeypatch.setattr(servis.ses, "yaziya_dok", lambda d: "akşam beni ara")
+    servis.yarim_kalanlari_al()
+    bekle_kadar(lambda: eleme(m["id"]))
+    assert "akşam beni ara" in model.istekler[0]
+    assert not dosya.exists()
