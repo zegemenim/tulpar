@@ -1,15 +1,25 @@
 // Onay bekleyen iş (takvim, iş isteği, güvenlik uyarısı): ✓ onayla, ✕ reddet (reddedilenler 7 gün saklanır).
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { istek, Onay, saat } from '../lib/api';
+import { hataMetni } from '../lib/hata';
 import { useRenk } from '../lib/tema';
 
 const SIMGE: Record<Onay['tur'], string> = { claude_gorev: '🛠', takvim: '📅', uyari: '⚠️', taslak_teklif: '💬' };
 
 export default function OnayKart({ o, bitti, geriAl }: { o: Onay; bitti: () => void; geriAl?: boolean }) {
   const r = useRenk();
+  const [mesgul, setMesgul] = useState(false);
   const karar = async (k: 'onay' | 'red' | 'geri') => {
-    await istek(`/onay/${o.id}`, { karar: k });
-    bitti();
+    setMesgul(true);
+    try {
+      await istek(`/onay/${o.id}`, { karar: k });
+    } catch (e) {
+      Alert.alert('İşlem yapılamadı', hataMetni(e));
+    } finally {
+      setMesgul(false);
+      bitti();  // hata olsa da listeyi tazele: karar sunucuya ulaşmış olabilir
+    }
   };
   const v = o.veri || {};
   const zaman = [v.tarih, v.saat].filter(Boolean).join(' ');
@@ -23,15 +33,15 @@ export default function OnayKart({ o, bitti, geriAl }: { o: Onay; bitti: () => v
         <Text style={{ color: r.soluk, fontSize: 11, marginTop: 4 }}>{saat(o.olusturma)}</Text>
       </View>
       {geriAl ? (
-        <Pressable onPress={() => karar('geri')} style={[s.dugme, { borderColor: r.cizgi }]}>
+        <Pressable accessibilityLabel="Geri al" disabled={mesgul} onPress={() => karar('geri')} style={[s.dugme, { borderColor: r.cizgi, opacity: mesgul ? 0.5 : 1 }]}>
           <Text style={{ color: r.ana }}>↺</Text>
         </Pressable>
       ) : (
-        <View style={{ gap: 6 }}>
-          <Pressable accessibilityLabel="Onayla" onPress={() => karar('onay')} style={[s.dugme, { backgroundColor: r.yesil }]}>
+        <View style={{ gap: 6, opacity: mesgul ? 0.5 : 1 }}>
+          <Pressable accessibilityLabel="Onayla" disabled={mesgul} onPress={() => karar('onay')} style={[s.dugme, { backgroundColor: r.yesil }]}>
             <Text style={s.isaret}>✓</Text>
           </Pressable>
-          <Pressable accessibilityLabel="Reddet" onPress={() => karar('red')} style={[s.dugme, { backgroundColor: r.kirmizi }]}>
+          <Pressable accessibilityLabel="Reddet" disabled={mesgul} onPress={() => karar('red')} style={[s.dugme, { backgroundColor: r.kirmizi }]}>
             <Text style={s.isaret}>✕</Text>
           </Pressable>
         </View>

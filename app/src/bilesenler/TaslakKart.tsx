@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import SesliGirdi from './SesliGirdi';
 import { istek, resimKaynagi, saat, Taslak, TaslakMesaj } from '../lib/api';
+import { hataMetni, ULASILAMADI, ZAMAN_ASIMI } from '../lib/hata';
 import { useRenk } from '../lib/tema';
 
 function Cikartma({ sha }: { sha: string }) {
@@ -35,10 +36,18 @@ export default function TaslakKart({ t, bitti }: { t: Taslak; bitti: () => void 
         text: 'Gönder', onPress: async () => {
           setMesgul(true);
           try {
-            await istek(`/taslak/${t.id}/gonder`, mesajlar ? { mesajlar, neden: neden.trim() || null } : { secenek: secili });
+            await istek(`/taslak/${t.id}/gonder`, mesajlar ? { mesajlar, neden: neden.trim() || null } : { secenek: secili }, 200000, false);
             bitti();
-          } catch (e: any) {
-            Alert.alert('Gönderilemedi', e.message);
+          } catch (e) {
+            const m = hataMetni(e);
+            if (m === ULASILAMADI || m === ZAMAN_ASIMI) {  // istek yolda kopmuş olabilir: "gönderilemedi" demek yanlış olabilir
+              Alert.alert('Gönderim doğrulanamadı', `${m}\n\nTekrar göndermeden önce listeyi yenile. Taslak hâlâ duruyorsa WhatsApp’tan mesajın gidip gitmediğine bak.`);
+            } else if (/^(bekleyen taslak yok|bu taslak şu an gönderiliyor)/i.test(m)) {
+              Alert.alert('Bu taslak artık beklemiyor', 'Gönderilmiş, gönderiliyor ya da reddedilmiş olabilir. Mesajın gidip gitmediğine WhatsApp’tan bakabilirsin.');
+              bitti();
+            } else {
+              Alert.alert('Gönderilemedi', m);
+            }
           } finally {
             setMesgul(false);
           }
@@ -49,8 +58,15 @@ export default function TaslakKart({ t, bitti }: { t: Taslak; bitti: () => void 
 
   // Reddedince sebebi sorulur (isteğe bağlı, yazarak veya sesle); Tulpar sonraki taslaklarda bundan ders alır
   const reddet = async () => {
-    await istek(`/taslak/${t.id}/reddet`, { neden: neden.trim() || null });
-    bitti();
+    setMesgul(true);
+    try {
+      await istek(`/taslak/${t.id}/reddet`, { neden: neden.trim() || null });
+      bitti();
+    } catch (e) {
+      Alert.alert('Reddedilemedi', hataMetni(e));
+    } finally {
+      setMesgul(false);
+    }
   };
 
   const duzenliGonder = () => {
@@ -128,7 +144,7 @@ export default function TaslakKart({ t, bitti }: { t: Taslak; bitti: () => void 
             <Pressable onPress={() => setRedPaneli(false)} style={[s.buton, { borderColor: r.cizgi }]}>
               <Text style={{ color: r.yazi }}>Vazgeç</Text>
             </Pressable>
-            <Pressable onPress={reddet} style={[s.buton, s.ana, { backgroundColor: r.kirmizi }]}>
+            <Pressable disabled={mesgul} onPress={reddet} style={[s.buton, s.ana, { backgroundColor: r.kirmizi, opacity: mesgul ? 0.5 : 1 }]}>
               <Text style={{ color: '#fff', fontWeight: '700' }}>✕ Reddet</Text>
             </Pressable>
           </View>
@@ -145,7 +161,7 @@ export default function TaslakKart({ t, bitti }: { t: Taslak; bitti: () => void 
         </Pressable>
         <Pressable disabled={mesgul} onPress={() => (duzenle ? duzenliGonder() : gonder(null))}
           style={[s.buton, s.ana, { backgroundColor: r.yesil, opacity: mesgul ? 0.5 : 1 }]}>
-          <Text style={{ color: '#fff', fontWeight: '700' }}>✓ Gönder</Text>
+          <Text style={{ color: '#fff', fontWeight: '700' }}>{mesgul ? 'Bekle…' : '✓ Gönder'}</Text>
         </Pressable>
       </View>
     </View>

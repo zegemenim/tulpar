@@ -2,6 +2,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { File, Paths } from 'expo-file-system';
 import { fetch as akisFetch } from 'expo/fetch';
+import { sunucuHatasi, ULASILAMADI, ZAMAN_ASIMI } from './hata';
 
 export type Ayar = { adres: string; anahtar: string; yedek?: string };  // yedek: ev ağı adresi (Tailscale çalışmazsa)
 
@@ -64,7 +65,7 @@ async function adresBul(a: Ayar): Promise<string[]> {
 
 async function getir(a: Ayar, yol: string, init: RequestInit, zamanAsimi: number, getirici: (u: string, i: any) => Promise<any> = fetch): Promise<Response> {
   const adresler = await adresBul(a);
-  let sonHata: unknown;
+  let zamanDoldu = false;
   for (const adres of adresler) {
     const kontrol = new AbortController();
     const z = setTimeout(() => kontrol.abort(), zamanAsimi);
@@ -72,15 +73,14 @@ async function getir(a: Ayar, yol: string, init: RequestInit, zamanAsimi: number
       const y = await getirici(adres + yol, { ...init, signal: kontrol.signal });
       calisanAdres = adres;
       return y;
-    } catch (e) {
-      sonHata = e;
+    } catch {
       if (adres === calisanAdres) calisanAdres = null;  // çalışmıyor: bir dahaki sefere yeniden yokla
-      if (kontrol.signal.aborted) break;  // uzun süre cevap gelmedi: aynı isteği başka adrese tekrar gönderme
+      if (kontrol.signal.aborted) { zamanDoldu = true; break; }  // uzun süre cevap gelmedi: aynı isteği başka adrese tekrar gönderme
     } finally {
       clearTimeout(z);
     }
   }
-  throw sonHata instanceof Error ? sonHata : new Error('Sunucuya ulaşılamadı');
+  throw new Error(zamanDoldu ? ZAMAN_ASIMI : ULASILAMADI);
 }
 
 /** Bağlantı koparsa (ör. sunucu yeniden başlarken) 3 sn sonra bir kez daha dener. */
@@ -93,15 +93,16 @@ async function getirTekrarli(a: Ayar, yol: string, init: RequestInit, zamanAsimi
   return getir(a, yol, init, zamanAsimi, getirici);
 }
 
-export async function istek<T = any>(yol: string, govde?: unknown, zamanAsimi = 200000): Promise<T> {
+/** tekrar=false: bağlantı koparsa kendiliğinden yeniden denemez (mesaj gönderme gibi, ikinci denemenin yanıltıcı cevap vereceği işler). */
+export async function istek<T = any>(yol: string, govde?: unknown, zamanAsimi = 200000, tekrar = true): Promise<T> {
   const a = await ayarOku();
   if (!a) throw new Error('Sunucu ayarı yok');
-  const y = await getirTekrarli(a, yol, {
+  const y = await (tekrar ? getirTekrarli : getir)(a, yol, {
     method: govde === undefined ? 'GET' : 'POST',
     headers: { 'Content-Type': 'application/json', 'x-tulpar-anahtar': a.anahtar },
     body: govde === undefined ? undefined : JSON.stringify(govde),
   }, zamanAsimi);
-  if (!y.ok) throw new Error(`${y.status}: ${(await y.text()).slice(0, 200)}`);
+  if (!y.ok) throw new Error(sunucuHatasi(y.status, await y.text()));
   return (await y.json()) as T;
 }
 
@@ -116,7 +117,7 @@ export async function konusAkis(metin: string, olay: (o: AkisOlay) => void, sohb
     headers: { 'Content-Type': 'application/json', 'x-tulpar-anahtar': a.anahtar },
     body: JSON.stringify({ metin, sohbet_id: sohbetId ?? null }),
   }, 200000, akisFetch);
-  if (!y.ok || !y.body) throw new Error(`konuşma ${y.status}`);
+  if (!y.ok || !y.body) throw new Error(sunucuHatasi(y.status, y.ok ? '' : await y.text()));
   const okuyucu = y.body.getReader();
   const cozucu = new TextDecoder();
   let tampon = '';
@@ -154,7 +155,7 @@ export async function sesGonder(uri: string): Promise<string> {
     headers: { 'Content-Type': 'application/octet-stream', 'x-tulpar-anahtar': a.anahtar },
     body: veri,
   }, 200000);
-  if (!y.ok) throw new Error(y.status >= 500 ? 'Sunucu yeniden başlıyor olabilir, birazdan tekrar dene.' : `ses ${y.status}`);
+  if (!y.ok) throw new Error(sunucuHatasi(y.status, await y.text()));
   return (await y.json()).metin as string;
 }
 

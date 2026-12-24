@@ -5,6 +5,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { Ionicons } from '@expo/vector-icons';
 import GuncellemeSeridi from '../../bilesenler/GuncellemeSeridi';
+import { BosDurum, HataSeridi } from '../../bilesenler/ListeDurumu';
 import OnayKart from '../../bilesenler/OnayKart';
 import { Ana, AsistanMesaj, istek, saat } from '../../lib/api';
 import { yokla } from '../../lib/bildirim';
@@ -93,7 +94,7 @@ export default function AnaEkran() {
       <ScrollView contentContainerStyle={s.icerik}
         refreshControl={<RefreshControl refreshing={yukleniyor} onRefresh={yenile} />}>
         <GuncellemeSeridi />
-        {hata ? <Text style={[s.hata, { color: r.kirmizi }]}>Sunucuya ulaşılamadı: {hata}</Text> : null}
+        <HataSeridi hata={hata} tekrar={yenile} />
 
         {ana && ana.taslak_sayisi > 0 && (
           <Pressable onPress={() => router.push('/taslaklar')} style={[s.serit, { backgroundColor: r.ana }]}>
@@ -105,7 +106,8 @@ export default function AnaEkran() {
 
         <Text style={[s.bolum, { color: r.soluk }]}>ONAY BEKLEYENLER</Text>
         {ana?.onaylar.length ? ana.onaylar.map((o) => <OnayKart key={o.id} o={o} bitti={yenile} />)
-          : <Text style={{ color: r.soluk, marginBottom: 8 }}>Onay bekleyen bir şey yok.</Text>}
+          : ana ? <Text style={{ color: r.soluk, marginBottom: 8 }}>Onay bekleyen bir şey yok.</Text>
+            : <BosDurum yuklendi={false} hata={hata} bos="" />}
 
         <View style={s.sohbetSatir}>
           <Text style={[s.bolum, { color: r.soluk, marginTop: 0, marginBottom: 0, flex: 1 }]}>
@@ -170,7 +172,6 @@ export default function AnaEkran() {
 
 const s = StyleSheet.create({
   icerik: { padding: 14, paddingBottom: 24 },
-  hata: { marginBottom: 10 },
   serit: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, padding: 12, marginBottom: 14 },
   bolum: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5, marginTop: 10, marginBottom: 6 },
   balon: { borderRadius: 14, padding: 10, marginBottom: 6, maxWidth: '88%' },
