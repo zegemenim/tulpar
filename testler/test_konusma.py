@@ -30,3 +30,13 @@ def test_konusurken_istenen_taslak_kilitlenmez_ve_gonderilmez(istemci, model, ko
     assert not t.is_alive(), "konuşma taslağı, taslak konuşmayı bekliyor"
     assert any("onayını bekliyor" in (o.get("metin") or "") for o in olaylar)
     assert len(db.taslaklar("bekliyor")) == 1 and kopru == []
+
+
+def test_onaya_sunulan_is_yapildi_diye_anlatilmaz(servis, model, monkeypatch):
+    import uygulama
+    model.cevap = {"arac": "claude_code", "parametreler": {"proje": "ornek"}}
+    monkeypatch.setattr(uygulama.claude_kod, "hazirla", lambda *a: {
+        "proje": "ornek", "klasor": "/p/ornek", "oturum": None, "oturum_baslik": None, "mod": "duzenle", "gorev": "hatayı düzelt"})
+    _, eylem, sistem = uygulama._arac_uygula("ornek projesinde hatayı düzelt", dogrudan=True)
+    assert eylem["tur"] == "onay"
+    assert "onayına sunuldu" in sistem and "Az önce şunu yaptın" not in sistem

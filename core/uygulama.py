@@ -572,7 +572,7 @@ def _arac_uygula(metin, dogrudan=False, gecmis=None, sid=None):
     elif arac == "onay_iste" and p.get("ozet"):
         ek = f"\nBilgiler tamam. Sahibine kısaca özetleyip onay iste: {p['ozet']}"
     sistem = _sistem(bugun)
-    if eylem:
+    if eylem and not ek:  # onaya sunulan işin ("yaptım deme") açıklaması ezilmesin
         ek = f"\nAz önce şunu yaptın: {arac} {json.dumps(p, ensure_ascii=False)}. Bunu kısaca söyle."
     return arac, eylem, sistem + ek
 
