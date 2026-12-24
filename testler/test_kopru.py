@@ -150,3 +150,16 @@ def test_anahtarsiz_gonderim_yok_ve_kendiliginden_mesaj_gitmez(kopru):
     assert kopru.gonder({"sohbet_id": "kisi@s.whatsapp.net", "metin": "onaylı"}) == 200
     bekle_kadar(kopru.gonderilenler)
     assert [(g["gonderildi"], g["icerik"]["text"]) for g in kopru.gonderilenler()] == [("kisi@s.whatsapp.net", "onaylı")]
+
+
+def test_haric_listesi_bozulunca_kapali_sohbet_acilmaz(kopru):
+    kopru.tulpar_ac()
+    kopru.onayla()
+    kopru.haric(ham='{"sohbetler": ["kap')
+    kopru.mesaj_gelsin("liste hiç okunamadı")
+    kopru.haric("kapali@g.us")
+    kopru.mesaj_gelsin("açık")
+    kopru.haric(ham="")
+    kopru.mesaj_gelsin("gizli", jid="kapali@g.us")
+    kopru.mesaj_gelsin("yine açık")
+    assert [m["metin"] for m in kopru.gelen] == ["açık", "yine açık"]

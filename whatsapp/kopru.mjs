@@ -44,9 +44,14 @@ function sohbetListesiYaz() {
 }
 const ad = (jid) => adlar[jid]?.ad || jid.split('@')[0];
 
+let sonHaric = null;  // en son okunabilen liste
 function haricMi(jid) {
-  let h;
-  try { h = JSON.parse(fs.readFileSync(HARIC_YOL, 'utf8')).sohbetler || []; } catch (_) { h = []; }
+  try { sonHaric = JSON.parse(fs.readFileSync(HARIC_YOL, 'utf8')).sohbetler || []; } catch (e) {
+    if (e.code === 'ENOENT') sonHaric = [];
+  }
+  // dosya bozuk ya da tam o anda yazılıyor: son bilinen liste geçerli; o da yoksa hiçbir sohbet okunmaz
+  if (!sonHaric) return true;
+  const h = sonHaric;
   const s = new Set(h.map((x) => x.toLocaleLowerCase('tr')));
   return s.has(jid.toLocaleLowerCase('tr')) || s.has(ad(jid).toLocaleLowerCase('tr'));
 }
