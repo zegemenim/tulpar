@@ -10,6 +10,7 @@ import time
 import zoneinfo
 
 import db
+import kurallar
 import sahip
 from egitim_verisi import haric
 from kuyruk import Is, log
@@ -49,8 +50,8 @@ def oku():
 
 
 def _anma(metin):
-    t = metin.lower()
-    return any(re.search(rf"\b{re.escape(a)}", t) for a in sahip.ADLAR)
+    t = kurallar.sade(metin)  # sahip.json'daki adlar ASCII: "Yılmaz" da "yilmaz" ile eşleşsin
+    return any(re.search(rf"\b{a}", t) for a in kurallar.SAHIP_ADLARI)
 
 
 def _sohbetler(saat):
