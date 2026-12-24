@@ -1,0 +1,70 @@
+"""Öncelikli kuyruk ve servis yeniden başlayınca yarım kalan işlerin sürmesi."""
+import threading
+import time
+
+import db
+from conftest import bekle_kadar, eleme, mesaj
+from kuyruk import Is, Kuyruk
+
+
+def test_acil_is_one_gecer(model):
+    basla, sira = threading.Event(), []
+
+    def cevap(sistem, kullanici):
+        if kullanici == "ilk":
+            basla.wait(5)
+        sira.append(kullanici)
+        return {}
+    model.cevap = cevap
+    k = Kuyruk()
+    ilk = k.ekle(Is("eleme", "", "ilk"))
+    bekle_kadar(lambda: model.istekler == ["ilk"])
+    isler = [k.ekle(Is("ozet", "", "arka")), k.ekle(Is("eleme", "", "normal")), k.ekle(Is("komut", "", "acil"))]
+    basla.set()
+    for i in [ilk, *isler]:
+        i.bekle(5)
+    assert sira == ["ilk", "acil", "normal", "arka"]
+
+
+def test_model_hatasi_kuyrugu_durdurmaz(model):
+    model.cevap = lambda s, k: RuntimeError("model yok") if k == "bozuk" else {"tamam": 1}
+    k = Kuyruk()
+    a, b = k.ekle(Is("eleme", "", "bozuk")), k.ekle(Is("eleme", "", "sonraki"))
+    assert b.bekle(5) == {"tamam": 1}
+    assert a.sonuc is None and "model yok" in a.hata
+
+
+def test_canli_konusmada_arka_plan_bekler(model):
+    k = Kuyruk()
+    with k.canli():
+        i = k.ekle(Is("eleme", "", "x"))
+        time.sleep(0.1)
+        assert not i.bitti.is_set()
+    assert i.bekle(5) is not None
+
+
+def test_yeniden_baslayinca_yarim_kalan_mesaj_degerlendirilir(servis, model):
+    m = mesaj("yarın 15:00 toplantı var")
+    bitmis, eski, benim, kanal = mesaj("bitti"), mesaj("eski", zaman=time.time() - 3 * 86400), mesaj("ben", benden=True), mesaj("bülten", sohbet_id="x@newsletter")
+    for x in (m, bitmis, eski, benim, kanal):
+        db.mesaj_kaydet(x)
+    db.eleme_kaydet(bitmis["id"], {"onem": "dusuk"})
+    servis.yarim_kalanlari_al()
+    bekle_kadar(lambda: eleme(m["id"]))
+    assert eleme(m["id"])["onem"] == "dusuk"
+    assert len(model.istekler) == 1 and "yarın 15:00 toplantı var" in model.istekler[0]
+    assert eleme(eski["id"]) is None and eleme(kanal["id"]) == {"atla": "kanal"}
+
+
+def test_model_kapaliyken_karar_yazilmaz_sonra_yeniden_denenir(servis, istemci, model, zamanlayici):
+    model.cevap = RuntimeError("model kapalı")
+    m = mesaj("yarın sınav var")
+    istemci.post("/mesaj", json=m)
+    servis._grup[m["sohbet_id"]]["son"] = 0
+    zamanlayici.pop().fn(m["sohbet_id"])
+    assert eleme(m["id"]) is None
+    model.cevap = {"onem": "yuksek", "aksiyon": "yok"}
+    tekrar = zamanlayici.pop()
+    assert tekrar.sure == 120
+    tekrar.fn(*tekrar.args)
+    assert eleme(m["id"])["onem"] == "yuksek"
