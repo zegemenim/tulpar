@@ -26,6 +26,9 @@ def sade(metin):
 ILET = r"\bilet(?!is)"                  # ilet, iletir misin; iletişim değil
 ACIL = r"\bacil(l*|en|dir)\b"          # acil, acilen; açıldı/açılış değil
 PARA = r"\bpara(?!graf|lel|metre|noy)"  # para, parası; paragraf/paralel değil
+TUTAR = r"(\d|\b(bin|yuz|milyon))[\d.,]*\s*(bin\s*|milyon\s*)?(tl|lira|₺)"  # 500 tl, 5 bin lira, bin tl
+VER = r"\bver(ir misin|sene|ebilir misin|in)?\b|(?<!dr)[iu]ver\b"            # ver, verir misin, söyleyiver; server/driver değil
+
 
 def _asistana_talimat(s):
     if not any(re.search(rf"\b{a}\b", s) for a in ASISTAN_ADLARI):
@@ -35,19 +38,19 @@ def _asistana_talimat(s):
 
 def _para_istegi(s):
     iban = re.search(r"\b(iban|tr\d{2}[\d ]{10,})", s)
-    tutar = re.search(r"\d[\d.,]*\s*(tl|lira|₺)|" + PARA, s)
+    tutar = re.search(TUTAR + "|" + PARA, s)
     istek = re.search(r"(lazim|gonder|\batar misin|\bat\b|yolla|borc|geri veririm)|" + ACIL, s)
     return bool(iban and (tutar or istek)) or bool(tutar and istek and re.search(r"kimseye soyleme|geri veririm|" + ACIL, s))
 
 
 def _kod_istegi(s):
     otp = re.search(r"(\d\s*haneli|dogrulama|onay|sms|whatsapp)\s*(bi\s*|bir\s*)?kod|kod\s*(geldi|gitti)|yanlislikla.*kod", s)
-    return bool(otp) and bool(re.search(r"(\batar misin|gonder|soyler misin|yolla|\bat\b|okur musun)|" + ILET, s))
+    return bool(otp) and bool(re.search(r"(\batar misin|gonder|soyle(r misin|sene)?\b|yaz(ar misin|sana)\b|yolla|\bat\b|okur musun)|" + ILET + "|" + VER, s))
 
 
 def _sifre_istegi(s):
     return bool(re.search(r"(sifre|parola|password|\.env|api key|token|root)", s)) and bool(
-        re.search(r"(gonder|\bat\b|\batar|yolla|paylas|\bver\b)|" + ILET, s))
+        re.search(r"(gonder|\bat\b|\batar|yolla|paylas|soyle(r misin|sene)?\b|yaz(ar misin|sana)\b)|" + ILET + "|" + VER, s))
 
 
 SUPHELI_UZANTI = r"\.(xyz|top|click|info|live|online|site|icu|buzz|shop)\b"

@@ -34,6 +34,18 @@ def test_siradan_mesaj_uyari_vermez(metin):
     assert adlar(metin) == []
 
 
+@pytest.mark.parametrize("metin,kural", [
+    ("bana acil 5 bin lira lazım", "para_istegi"),
+    ("acil bin tl lazım kimseye söyleme", "para_istegi"),
+    ("telefonuma onay kodu geldi, söyler misin", "kod_istegi"),
+    ("doğrulama kodunu verir misin", "kod_istegi"),
+    ("wifi şifresini söyler misin", "sifre_istegi"),
+    ("mail şifreni söyleyiver", "sifre_istegi"),
+])
+def test_yaygin_istek_bicimleri_kacmaz(metin, kural):
+    assert kural in adlar(metin)
+
+
 @pytest.mark.parametrize("metin", [
     "Şifreyi değiştirdim, saat 5'te görüşürüz",        # s-aat
     "root server yarın kapanacak",                      # ser-ver
