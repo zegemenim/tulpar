@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse
 
 import db
 import ayarlar
+import egitim_verisi
 import kurallar
 import sahip
 import ses
@@ -55,11 +56,12 @@ def yetki(istek: Request):
 
 
 def sohbet_modu(sohbet_id):
-    """tam | onemli (taslak yok, sadece önemli bildirim). Kapalı sohbetler köprüden hiç gelmez."""
+    """tam | onemli (taslak yok, sadece önemli bildirim). Seçilmemiş grup, uygulamada göründüğü gibi ÖNEMLİ sayılır."""
+    varsayilan = "onemli" if sohbet_id.endswith("@g.us") else "tam"
     try:
-        return json.loads((VERI / "sohbet-modlari.json").read_text()).get(sohbet_id, "tam")
+        return json.loads((VERI / "sohbet-modlari.json").read_text()).get(sohbet_id, varsayilan)
     except (FileNotFoundError, json.JSONDecodeError):
-        return "tam"
+        return varsayilan
 
 
 app.include_router(uygulama.router, dependencies=[Depends(yetki)])
