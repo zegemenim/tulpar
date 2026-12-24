@@ -43,6 +43,17 @@ def test_canli_konusmada_arka_plan_bekler(model):
     assert i.bekle(5) is not None
 
 
+def test_canli_konusmanin_acil_isi_bekleyen_isin_arkasinda_kalmaz(model):
+    k = Kuyruk()
+    with k.canli():
+        normal = k.ekle(Is("eleme", "", "normal"))
+        time.sleep(0.1)  # işçi normal işi çoktan eline aldı
+        assert k.ekle(Is("komut", "", "acil")).bekle(2) is not None
+        assert not normal.bitti.is_set()
+    assert normal.bekle(5) is not None
+    assert model.istekler == ["acil", "normal"]
+
+
 def test_yeniden_baslayinca_yarim_kalan_mesaj_degerlendirilir(servis, model):
     m = mesaj("yarın 15:00 toplantı var")
     bitmis, eski, benim, kanal = mesaj("bitti"), mesaj("eski", zaman=time.time() - 3 * 86400), mesaj("ben", benden=True), mesaj("bülten", sohbet_id="x@newsletter")
