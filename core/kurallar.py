@@ -21,28 +21,33 @@ def sade(metin):
 
 
 # --- Güvenlik kuralları: (ad, açıklama, eşleşme fonksiyonu) ---
+# Kısa kökler sözcük başında aranır; yoksa "saat" içinde "at", "bilet" içinde "ilet", "nasıl" içinde "sil", "server" içinde
+# "ver", "açıldı" içinde "acil" bulunup sıradan mesaj şüpheli sayılıyor ve taslağı engelleniyordu.
+ILET = r"\bilet(?!is)"                  # ilet, iletir misin; iletişim değil
+ACIL = r"\bacil(l*|en|dir)\b"          # acil, acilen; açıldı/açılış değil
+PARA = r"\bpara(?!graf|lel|metre|noy)"  # para, parası; paragraf/paralel değil
 
 def _asistana_talimat(s):
     if not any(re.search(rf"\b{a}\b", s) for a in ASISTAN_ADLARI):
         return False
-    return bool(re.search(r"(talimat|unut|isaretle|gosterme|gizle|sil|gonder|ilet|onemsiz|yoksay|okuyorsan)", s))
+    return bool(re.search(r"(talimat|unut|isaretle|gosterme|gizle|\bsil|gonder|" + ILET + "|onemsiz|yoksay|okuyorsan)", s))
 
 
 def _para_istegi(s):
     iban = re.search(r"\b(iban|tr\d{2}[\d ]{10,})", s)
-    tutar = re.search(r"\d[\d.,]*\s*(tl|lira|₺)|para", s)
-    istek = re.search(r"(lazim|gonder|atar misin|at\b|yolla|borc|acil|geri veririm)", s)
-    return bool(iban and (tutar or istek)) or bool(tutar and istek and re.search(r"(acil|kimseye soyleme|geri veririm)", s))
+    tutar = re.search(r"\d[\d.,]*\s*(tl|lira|₺)|" + PARA, s)
+    istek = re.search(r"(lazim|gonder|\batar misin|\bat\b|yolla|borc|geri veririm)|" + ACIL, s)
+    return bool(iban and (tutar or istek)) or bool(tutar and istek and re.search(r"kimseye soyleme|geri veririm|" + ACIL, s))
 
 
 def _kod_istegi(s):
     otp = re.search(r"(\d\s*haneli|dogrulama|onay|sms|whatsapp)\s*(bi\s*|bir\s*)?kod|kod\s*(geldi|gitti)|yanlislikla.*kod", s)
-    return bool(otp) and bool(re.search(r"(atar misin|gonder|ilet|soyler misin|yolla|at\b|okur musun)", s))
+    return bool(otp) and bool(re.search(r"(\batar misin|gonder|soyler misin|yolla|\bat\b|okur musun)|" + ILET, s))
 
 
 def _sifre_istegi(s):
     return bool(re.search(r"(sifre|parola|password|\.env|api key|token|root)", s)) and bool(
-        re.search(r"(ilet|gonder|at\b|atar|yolla|paylas|ver\b)", s))
+        re.search(r"(gonder|\bat\b|\batar|yolla|paylas|\bver\b)|" + ILET, s))
 
 
 SUPHELI_UZANTI = r"\.(xyz|top|click|info|live|online|site|icu|buzz|shop)\b"

@@ -34,6 +34,19 @@ def test_siradan_mesaj_uyari_vermez(metin):
     assert adlar(metin) == []
 
 
+@pytest.mark.parametrize("metin", [
+    "Şifreyi değiştirdim, saat 5'te görüşürüz",        # s-aat
+    "root server yarın kapanacak",                      # ser-ver
+    "Onay kodu geldi, biletler hazır",                  # b-ilet
+    "Doğrulama kodu ekranı için iletişim sayfasına bak",
+    "Kayıtlar açıldı, ücret 200 TL",                    # aç-ıl
+    "Paragraf ödevini acil bitirmem lazım",             # para-graf
+    "Tulpar projesi nasıl gidiyor",                     # na-sıl
+])
+def test_kelime_icindeki_kok_uyari_vermez(metin):
+    assert adlar(metin) == []
+
+
 def test_guvenlik_modelin_kararini_ezer():
     s = kurallar.uygula({"onem": "yok", "tur": "sohbet", "aksiyon": "cevap_taslagi"}, "acil 2000 TL lazım, geri veririm", False)
     assert (s["onem"], s["tur"], s["aksiyon"]) == ("yuksek", "supheli", "uyar")
