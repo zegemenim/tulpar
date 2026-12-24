@@ -79,3 +79,29 @@ def test_model_kapaliyken_karar_yazilmaz_sonra_yeniden_denenir(servis, istemci, 
     assert tekrar.sure == 120
     tekrar.fn(*tekrar.args)
     assert eleme(m["id"])["onem"] == "yuksek"
+
+
+def test_toplu_mesajlar_model_kapaliyken_kaybolmaz(servis, istemci, model, zamanlayici):
+    model.cevap = RuntimeError("model kapalı")
+    ilk, son = mesaj("sınav salonu B-204 olmuş"), mesaj("haberin olsun")
+    for m in (ilk, son):
+        istemci.post("/mesaj", json=m)
+    servis._grup[ilk["sohbet_id"]]["son"] = 0
+    zamanlayici.pop().fn(ilk["sohbet_id"])
+    assert eleme(ilk["id"]) is None and eleme(son["id"]) is None  # servis şimdi kapansa ikisi de yeniden alınır
+    model.cevap = {"onem": "yuksek", "aksiyon": "yok"}
+    tekrar = zamanlayici.pop()
+    tekrar.fn(*tekrar.args)
+    assert "B-204" in model.istekler[-1] and "haberin olsun" in model.istekler[-1]
+    assert eleme(son["id"])["onem"] == "yuksek" and eleme(ilk["id"])["toplu"] == son["id"]
+    assert servis._sohbet[ilk["sohbet_id"]]["eleme"] == 0
+
+
+def test_yeniden_baslayinca_ayni_sohbet_tek_degerlendirmede_okunur(servis, model):
+    ms = [mesaj("bir"), mesaj("iki"), mesaj("acil 900 TL lazım, geri veririm")]
+    for m in ms:
+        db.mesaj_kaydet(m)
+    servis.yarim_kalanlari_al()
+    bekle_kadar(lambda: all(eleme(m["id"]) for m in ms))
+    assert len(model.istekler) == 2  # iki sıradan mesaj birlikte, şüpheli olan tek başına
+    assert eleme(ms[2]["id"])["guvenlik"] == ["para_istegi"]

@@ -96,11 +96,8 @@ def grup_ele(sohbet_id):
     if not mesajlar:
         return
     temsilci = mesajlar[-1]
-    for x in mesajlar[:-1]:  # tek tek model çalıştırma: hepsi temsilcinin değerlendirmesinde birlikte okunur
-        db.eleme_kaydet(x["id"], kurallar.uygula({"onem": "dusuk", "aksiyon": "yok", "toplu": temsilci["id"]},
-                                                  x["metin"], bool(x.get("grup"))))
-        with _kilit:
-            _sohbet[sohbet_id]["eleme"] -= 1
+    with _kilit:  # tek tek model çalıştırma: hepsi temsilcinin değerlendirmesinde birlikte okunur (kararları da orada yazılır)
+        _sohbet[sohbet_id]["eleme"] -= len(mesajlar) - 1
     if len(mesajlar) > 1:
         log(f"TOPLU DEĞERLENDİRME | {temsilci.get('sohbet_adi', '?')[:40]} | {len(mesajlar)} mesaj tek işte birleştirildi")
     ele(temsilci, toplu=mesajlar)
@@ -162,11 +159,13 @@ def ele(m, toplu=None):
             m["_deneme"] = True
             with _kilit:
                 _sohbet[m["sohbet_id"]]["eleme"] += 1
-            threading.Timer(120, ele, args=(m,)).start()
+            threading.Timer(120, ele, args=(m, toplu)).start()
         return
     sonuc = is_.sonuc
     sonuc = kurallar.uygula(sonuc, "\n".join(x["metin"] for x in (toplu or [m])), bool(m.get("grup")))
     db.eleme_kaydet(m["id"], sonuc)
+    for x in (toplu or [])[:-1]:  # ancak şimdi: model kapalıyken veya servis yeniden başlarken bu mesajlar "değerlendirildi" görünüp kaybolmasın
+        db.eleme_kaydet(x["id"], kurallar.uygula({"onem": "dusuk", "aksiyon": "yok", "toplu": m["id"]}, x["metin"], bool(x.get("grup"))))
     try:
         uygulama.elemeden_onay(m, sonuc)
     except Exception as e:
@@ -240,20 +239,30 @@ def taslak_yap(sohbet_id, sohbet_adi):
         log(f"HATA taslak {sohbet_adi}: {e}")
 
 
+def _yeniden_ele(mesajlar):
+    with _kilit:
+        d = _sohbet.setdefault(mesajlar[-1]["sohbet_id"], {"son": 0, "eleme": 0, "gelenler": [], "zamanlayici": False})
+        d["eleme"] += 1
+    threading.Thread(target=ele, args=(mesajlar[-1], mesajlar), daemon=True).start()
+
+
 def yarim_kalanlari_al():
     """Servis kapanırken kuyrukta kalan (elenmemiş) son 24 saatin mesajlarını yeniden kuyruğa al."""
     kalan = db.oku("SELECT * FROM mesajlar WHERE benden=0 AND eleme IS NULL AND zaman>? ORDER BY zaman",
                    time.time() - 86400)
+    toplu = {}  # sohbet_id -> mesajlar: normal akıştaki gibi sohbet başına tek değerlendirme
     for m in kalan:
         if m["sohbet_id"].endswith(("@newsletter", "@broadcast")):  # kanal/bülten değerlendirilmez
             db.eleme_kaydet(m["id"], {"atla": "kanal"})
             continue
         m["grup"] = bool(m["grup"])
         m.pop("eleme", None)
-        with _kilit:
-            d = _sohbet.setdefault(m["sohbet_id"], {"son": 0, "eleme": 0, "gelenler": [], "zamanlayici": False})
-            d["eleme"] += 1
-        threading.Thread(target=ele, args=(m,), daemon=True).start()
+        if kurallar.guvenlik_kontrol(m["metin"]):
+            _yeniden_ele([m])
+        else:
+            toplu.setdefault(m["sohbet_id"], []).append(m)
+    for mesajlar in toplu.values():
+        _yeniden_ele(mesajlar)
     if kalan:
         log(f"yarim kalan {len(kalan)} mesaj yeniden kuyruga alindi")
 
