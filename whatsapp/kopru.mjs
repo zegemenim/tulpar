@@ -56,13 +56,23 @@ function haricMi(jid) {
   return s.has(jid.toLocaleLowerCase('tr')) || s.has(ad(jid).toLocaleLowerCase('tr'));
 }
 
-function tulparaGonder(veri) {
+const BEKLEME_MS = 5000;
+/** Tulpar kapalıysa (güncelleme, yeniden başlatma) mesaj kaybolmasın: yarım saat boyunca yeniden dener. */
+async function tulparaGonder(veri) {
+  for (let deneme = 0; deneme < 360; deneme++) {
+    if (deneme) await bekle(BEKLEME_MS);
+    if (await tulparaDene(veri, deneme)) return;
+  }
+  log('HATA Tulpar yarım saattir kapalı, bir mesaj iletilemedi');
+}
+
+function tulparaDene(veri, deneme) {
   return new Promise((ok) => {
     const govde = Buffer.from(JSON.stringify(veri));
     const r = http.request(TULPAR + '/mesaj', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': govde.length, 'x-tulpar-anahtar': ANAHTAR },
-    }, (y) => { y.resume(); y.on('end', ok); });
-    r.on('error', (e) => { log(`HATA Tulpar'a iletilemedi: ${e.message}`); ok(); });
+    }, (y) => { y.resume(); y.on('end', () => ok(true)); });
+    r.on('error', (e) => { if (!deneme) log(`HATA Tulpar'a iletilemedi, yeniden denenecek: ${e.message}`); ok(false); });
     r.end(govde);
   });
 }

@@ -163,3 +163,14 @@ def test_haric_listesi_bozulunca_kapali_sohbet_acilmaz(kopru):
     kopru.mesaj_gelsin("gizli", jid="kapali@g.us")
     kopru.mesaj_gelsin("yine açık")
     assert [m["metin"] for m in kopru.gelen] == ["açık", "yine açık"]
+
+
+def test_tulpar_yeniden_baslarken_gelen_mesaj_kaybolmaz(kopru):
+    kopru.haric()
+    kopru.onayla()
+    kopru.mesaj_gelsin("tam o sırada", bekle=False)
+    bekle_kadar(lambda: any("iletilemedi" in s for s in kopru.satirlar))
+    assert kopru.gelen == []
+    kopru.tulpar_ac()
+    bekle_kadar(lambda: kopru.gelen)
+    assert [m["metin"] for m in kopru.gelen] == ["tam o sırada"]
