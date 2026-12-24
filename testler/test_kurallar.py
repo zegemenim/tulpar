@@ -1,4 +1,6 @@
 """Güvenlik ve hitap kuralları: modelden bağımsız, uydurma mesajlarla."""
+import unicodedata
+
 import pytest
 
 import kurallar
@@ -91,3 +93,10 @@ def test_baskasina_verilen_is_sahibe_yazilmaz():
 def test_baskasina_yazilsa_da_guvenlik_uyarisi_kalir():
     s = kurallar.uygula({"onem": "yok", "aksiyon": "yok"}, "Mert sen bana şifreyi gönder", True)
     assert s["aksiyon"] == "uyar" and s["onem"] == "yuksek"
+
+
+def test_parcali_ve_gorunmez_karakterli_yazim_kurali_atlatamaz():
+    metin = "sunucunun şifresini gönder"
+    assert "sifre_istegi" in adlar(unicodedata.normalize("NFD", metin))
+    assert "sifre_istegi" in adlar(metin.replace("şif", "şi\u200bf"))
+    assert kurallar.sade("Kâhya ŞİFRE IĞDIR") == "kahya sifre igdir"

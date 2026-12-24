@@ -15,9 +15,11 @@ ASISTAN_ADLARI = ["tulpar", "kahya", "kâhya"]
 
 def sade(metin):
     """Küçük harf, Türkçe karakterleri ASCII'ye indir: 'Kâhya ŞİFRE' -> 'kahya sifre'."""
+    # Mac/iPhone'dan "ş" iki parça (s + çengel) gelebilir; görünmez karakterler de kelimeyi bölebilir: önce tek biçime getir
+    metin = "".join(k for k in unicodedata.normalize("NFKC", metin) if unicodedata.category(k) != "Cf")
     m = metin.replace("İ", "i").replace("I", "ı").lower()
     m = m.translate(str.maketrans("çğıöşüâî", "cgiosuai"))
-    return unicodedata.normalize("NFKD", m)
+    return "".join(k for k in unicodedata.normalize("NFKD", m) if not unicodedata.combining(k))
 
 
 # --- Güvenlik kuralları: (ad, açıklama, eşleşme fonksiyonu) ---
