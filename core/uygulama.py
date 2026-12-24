@@ -676,7 +676,9 @@ def konus_akis(govde: dict = Body(...)):
     def uret():
         yield json.dumps({"tur": "basladi", "sohbet_id": sid}) + "\n"
         cevap, arac, eylem = [], "yok", None
-        hizli = None if devam else cihaz.uygula(metin)
+        # cevabın altındaki "Devam et" düğmesi: müziği değil anlatmayı sürdür (az önce cihaz komutu verildiyse yine müzik)
+        surdur = bool(gecmis) and re.fullmatch(r"(?i)devam et[.!]?", metin) and not gecmis[-1][1].startswith("Tamam, ")
+        hizli = None if devam or surdur else cihaz.uygula(metin)
         if hizli:  # basit cihaz komutu (ses, parlaklık, müzik...): model çalışmadan anında yapılır
             tum = hizli[0]
             yield json.dumps({"tur": "eylem", "eylem": hizli[1], "arac": "cihaz"}, ensure_ascii=False) + "\n"
