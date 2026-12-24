@@ -76,7 +76,7 @@ def _takvim_guncelle(m, kim, ozet, veri):
         if not isinstance(i, int) or not 0 <= i < len(bekleyen):
             return False
         o = bekleyen[i]
-        yeni = {"tarih": k.get("tarih") or veri.get("tarih"), "saat": k.get("saat") or veri.get("saat")}
+        yeni = {"tarih": _tarih(k.get("tarih")) or veri.get("tarih"), "saat": _saat(k.get("saat")) or veri.get("saat")}
         baslik = f"Takvime ekle: {k.get('baslik') or ozet}"
         db.yaz("UPDATE onaylar SET baslik=?, aciklama=?, veri=?, olusturma=? WHERE id=?", baslik,
                f"{kim} yazdı (güncellendi): {m['metin'][:300]}\n— Önceki: {o['aciklama'][:200]}", json.dumps(yeni, ensure_ascii=False),
@@ -88,6 +88,20 @@ def _takvim_guncelle(m, kim, ozet, veri):
         return False
 
 
+def _tarih(x):
+    """Modelin verdiği tarih 'YYYY-MM-DD' ve gerçek bir günse o, değilse None ('null' yazısı, 30 Şubat...)."""
+    try:
+        return datetime.date.fromisoformat(str(x).strip()).isoformat()
+    except ValueError:
+        return None
+
+
+def _saat(x):
+    """'9:05' / '09.05' -> '09:05'; saat değilse None."""
+    e = re.fullmatch(r"([01]?\d|2[0-3])[:.]([0-5]\d)(?::[0-5]\d)?", str(x).strip())
+    return f"{int(e.group(1)):02}:{e.group(2)}" if e else None
+
+
 def elemeden_onay(m, sonuc):
     """Eleme sonucuna göre onay kartı açar (takvim, Claude işi, güvenlik uyarısı)."""
     kim = m.get("sohbet_adi") or "?"
@@ -95,7 +109,7 @@ def elemeden_onay(m, sonuc):
     if sonuc.get("aksiyon") == "uyar":
         onay_ekle("uyari", f"Şüpheli mesaj: {kim}", " ".join(sonuc.get("kural_notlari") or [ozet]), m)
     elif sonuc.get("aksiyon") == "takvim" and sonuc.get("onem") == "yuksek":
-        veri = {"tarih": sonuc.get("tarih"), "saat": sonuc.get("saat")}
+        veri = {"tarih": _tarih(sonuc.get("tarih")), "saat": _saat(sonuc.get("saat"))}
         if not _takvim_guncelle(m, kim, ozet, veri):
             onay_ekle("takvim", f"Takvime ekle: {ozet}", f"{kim} yazdı: {m['metin'][:300]}", m, veri)
     elif sonuc.get("aksiyon") == "claude_gorev" and sonuc.get("kime") != "baskasi":
@@ -521,7 +535,8 @@ def _arac_uygula(metin, dogrudan=False, gecmis=None, sid=None):
     arac, p = karar.get("arac", "yok"), karar.get("parametreler") or {}
     eylem, ek = None, ""
     if arac in ("takvim_ekle", "hatirlatici"):
-        zaman = " ".join(x for x in (p.get("tarih"), p.get("saat")) if x) or p.get("zaman")
+        zaman = " ".join(x for x in (_tarih(p.get("tarih")), _saat(p.get("saat"))) if x) or p.get("zaman")
+        zaman = None if str(zaman).strip().lower() in ("", "null", "none") else zaman
         baslik = p.get("baslik") or p.get("metin") or metin
         if p.get("yer"):
             baslik += f" ({p['yer']})"
