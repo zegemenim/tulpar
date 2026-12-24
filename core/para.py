@@ -52,11 +52,26 @@ def isle(paket, baslik, metin, zaman):
     return k
 
 
-def _yukle():
+def satirlari_oku(dosya):
+    """jsonl dosyasının kayıtları (pano ve bildirim de kullanır); bozuk satır atlanır. Eskiden tek bozuk satır (yarım yazım ya da metindeki
+    U+2028 gibi satır ayırıcı) bütün geçmişi boş gösteriyor, bir sonraki yazış da kalanını siliyordu."""
     try:
-        return [json.loads(s) for s in DOSYA.read_text(encoding="utf-8").splitlines() if s.strip()]
-    except (FileNotFoundError, ValueError):
+        ham = dosya.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
         return []
+    kayitlar = []
+    for satir in ham.split("\n"):
+        try:
+            k = json.loads(satir)
+        except ValueError:
+            continue
+        if isinstance(k, dict) and "zaman" in k:
+            kayitlar.append(k)
+    return kayitlar
+
+
+def _yukle():
+    return satirlari_oku(DOSYA)
 
 
 def aylik(ay=None):

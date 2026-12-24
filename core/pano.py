@@ -5,6 +5,7 @@ import pathlib
 import threading
 import time
 
+import para
 from egitim_verisi import _sifre_gibi
 
 DOSYA = pathlib.Path.home() / "tulpar/veri/pano.jsonl"
@@ -15,12 +16,8 @@ _son = {"metin": "", "kaynak": "", "zaman": 0.0}
 
 
 def _yukle():
-    try:
-        satirlar = [json.loads(s) for s in DOSYA.read_text().splitlines() if s.strip()]
-    except (FileNotFoundError, ValueError):
-        return []
     simdi = time.time()
-    return [s for s in satirlar if simdi - s["zaman"] < SAKLAMA_SN and s.get("sona_erer", simdi + 1) > simdi]
+    return [s for s in para.satirlari_oku(DOSYA) if simdi - s["zaman"] < SAKLAMA_SN and s.get("sona_erer", simdi + 1) > simdi]
 
 
 def _baslangic():
