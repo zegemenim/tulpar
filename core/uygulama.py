@@ -714,15 +714,17 @@ async def ses_yaziya(istek: Request):
 @router.get("/bildirimler")
 def bildirimler(sonra: float = 0):
     """Uygulamanın yoklayıp telefon bildirimi göstereceği yeni önemli şeyler."""
-    yeni = db.oku("""SELECT id, sohbet_adi, metin, zaman, eleme FROM mesajlar WHERE benden=0 AND zaman>?
-                     AND eleme LIKE '%"onem": "yuksek"%' ORDER BY zaman LIMIT 20""", sonra)
+    simdi = time.time()  # sorgulardan önce: bu arada eklenen kayıt bir sonraki yoklamada gelsin, arada kaybolmasın
+    yeni = db.oku("""SELECT id, sohbet_adi, metin, zaman, eleme FROM mesajlar WHERE benden=0 AND eleme LIKE '%"onem": "yuksek"%'
+                     AND COALESCE(json_extract(eleme, '$.eleme_zamani'), zaman)>? AND COALESCE(json_extract(eleme, '$.eleme_zamani'), zaman)<=?
+                     ORDER BY zaman LIMIT 20""", sonra, simdi)
     for y in yeni:
         y["eleme"] = json.loads(y["eleme"])
-    taslak = db.oku("SELECT id, sohbet_adi, ozet, olusturma FROM taslaklar WHERE durum='bekliyor' AND olusturma>?", sonra)
-    onay = db.oku("SELECT id, baslik, olusturma FROM onaylar WHERE durum='bekliyor' AND olusturma>?", sonra)
+    taslak = db.oku("SELECT id, sohbet_adi, ozet, olusturma FROM taslaklar WHERE durum='bekliyor' AND olusturma>? AND olusturma<=?", sonra, simdi)
+    onay = db.oku("SELECT id, baslik, olusturma FROM onaylar WHERE durum='bekliyor' AND olusturma>? AND olusturma<=?", sonra, simdi)
     arastirma = db.oku("""SELECT m.sohbet_id, s.baslik, m.metin FROM asistan_mesaj m JOIN asistan_sohbet s ON s.id=m.sohbet_id
-                          WHERE m.rol='tulpar' AND m.eylem LIKE '%arastirma_sonuc%' AND m.zaman>? ORDER BY m.zaman""", sonra)
-    return {"zaman": time.time(), "onemli": yeni, "taslaklar": taslak, "onaylar": onay, "arastirmalar": arastirma}
+                          WHERE m.rol='tulpar' AND m.eylem LIKE '%arastirma_sonuc%' AND m.zaman>? AND m.zaman<=? ORDER BY m.zaman""", sonra, simdi)
+    return {"zaman": simdi, "onemli": yeni, "taslaklar": taslak, "onaylar": onay, "arastirmalar": arastirma}
 
 
 @router.get("/ekran")
