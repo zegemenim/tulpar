@@ -90,7 +90,7 @@ wget -c https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemm
 
 ### 4. Ana servis ve WhatsApp köprüsü
 ```bash
-cp -r ~/tulpar-kod/core ~/tulpar/core
+mkdir -p ~/tulpar/core && cp -r ~/tulpar-kod/core/. ~/tulpar/core/
 python3 -m venv ~/tulpar/venv && ~/tulpar/venv/bin/pip install fastapi uvicorn faster-whisper
 mkdir -p ~/tulpar/wa2 && cp ~/tulpar-kod/whatsapp/* ~/tulpar/wa2/ && (cd ~/tulpar/wa2 && npm install)
 ```
@@ -109,7 +109,11 @@ sudo systemctl enable --now tulpar-llm@hizli tulpar tulpar-wa
 { "ad": "Ali", "tam_ad": "Ali Yılmaz", "adlar": ["ali", "yilmaz"] }
 ```
 
-Gece yedeğini başka bir bilgisayara almak istersen `sunucu/yedek.conf.ornek` dosyasını `~/tulpar/veri/yedek.conf` olarak kopyala ve doldur. Bu dosya yoksa `tulpar-yedekle` yedek almaz ve nedenini yazarak hata verir.
+Gece yedeğini başka bir bilgisayara almak istersen `sunucu/yedek.conf.ornek` dosyasını `~/tulpar/veri/yedek.conf` olarak kopyala ve doldur. Sonra her gece 04:30'da çalışması için:
+```bash
+sudo systemctl enable --now tulpar-yedek.timer
+```
+Yedek alınamazsa nedeni uygulamanın ana ekranında uyarı kartı olarak görünür.
 
 ### 6. WhatsApp'ı bağla
 ```bash
@@ -122,6 +126,42 @@ Telefonda *WhatsApp → Ayarlar → Bağlı cihazlar → Cihaz bağla* adımlar�
 tulpar-sohbetler
 ```
 ↑/↓ ile gez, **boşluk** tuşuyla modu değiştir (TAM / ÖNEMLİ / KAPALI), **k** ile kaydet. **Sen kaydetmeden hiçbir mesaj okunmaz.** Kaydettiğinde KAPALI sohbetlerin eski mesajları silinir. Diğer sohbetlerin her birinden son 300 mesaj, üslubunu öğrenmek için hafızaya alınır.
+
+---
+
+## Güncelleme
+
+Mesajların, hafızan, görevlerin ve ayarların `~/tulpar/veri` klasöründe durur; güncelleme onlara dokunmaz. Sırayla:
+
+1. Şu anki sürümü not et ve yenisini indir:
+```bash
+cd ~/tulpar-kod && git rev-parse HEAD > ~/tulpar/onceki-surum && git checkout -q main && git pull
+```
+2. Servisleri ve komutları kur (`sudo` ile başlatma). `sunucu/komutlar` dosyalarını elle kopyalama: `kur.sh` eski yedek hedefini kurulu komuttan okuyup ayar dosyasına taşır.
+```bash
+sh sunucu/kur.sh
+```
+3. Yeni kodu kopyala. `core/.` sonundaki nokta önemli, yoksa eski kod çalışmaya devam eder:
+```bash
+cp -r core/. ~/tulpar/core/ && cp whatsapp/* ~/tulpar/wa2/ && (cd ~/tulpar/wa2 && npm install)
+```
+4. Yeniden başlat:
+```bash
+sudo systemctl restart tulpar tulpar-wa
+```
+5. On saniye bekle, sonra çalıştığını gör. İki satırda da `active` yazmalı; yazmıyorsa eski sürüme dön:
+```bash
+systemctl is-active tulpar tulpar-wa
+```
+6. Gece yedeği kullanıyorsan şimdi dene. Hata yazmadan bitmeli:
+```bash
+sudo systemctl start tulpar-yedek
+```
+
+**Eski sürüme dönmek** için aşağıdaki komutu çalıştır, sonra 2-6. adımları tekrarla. Verilerin yerinde kalır.
+```bash
+cd ~/tulpar-kod && git checkout -q "$(cat ~/tulpar/onceki-surum)"
+```
 
 ---
 
