@@ -135,7 +135,7 @@ Mesajların, hafızan, görevlerin ve ayarların `~/tulpar/veri` klasöründe du
 
 1. Şu anki sürümü not et ve yenisini indir:
 ```bash
-cd ~/tulpar-kod && git rev-parse HEAD > ~/tulpar/onceki-surum && git checkout main && git pull
+cd ~/tulpar-kod && git rev-parse HEAD > ~/tulpar/onceki-surum && git checkout -q main && git pull
 ```
 2. Servisleri ve komutları kur (`sudo` ile başlatma). `sunucu/komutlar` dosyalarını elle kopyalama: `kur.sh` eski yedek hedefini kurulu komuttan okuyup ayar dosyasına taşır.
 ```bash
@@ -149,7 +149,7 @@ cp -r core/. ~/tulpar/core/ && cp whatsapp/* ~/tulpar/wa2/ && (cd ~/tulpar/wa2 &
 ```bash
 sudo systemctl restart tulpar tulpar-wa
 ```
-5. Çalıştığını gör. İki satırda da `active` yazmalı:
+5. On saniye bekle, sonra çalıştığını gör. İki satırda da `active` yazmalı; yazmıyorsa eski sürüme dön:
 ```bash
 systemctl is-active tulpar tulpar-wa
 ```
@@ -160,7 +160,7 @@ sudo systemctl start tulpar-yedek
 
 **Eski sürüme dönmek** için aşağıdaki komutu çalıştır, sonra 2-6. adımları tekrarla. Verilerin yerinde kalır.
 ```bash
-cd ~/tulpar-kod && git checkout "$(cat ~/tulpar/onceki-surum)"
+cd ~/tulpar-kod && git checkout -q "$(cat ~/tulpar/onceki-surum)"
 ```
 
 ---
