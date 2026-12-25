@@ -49,12 +49,12 @@ def sistem():
     return TASLAK_SISTEM.replace("§SECENEK§", kural)
 
 
-def kart_getir(kuyruk, sohbet_id, ad, gecmis):
+def kart_getir(kuyruk, sohbet_id, ad, gecmis, oncelik=""):
     kart = db.kisi(sohbet_id)
     if kart and kart.get("iliski") != "bilinmiyor":
         return kart
     metin = "\n".join(f"{sahip.AD if m['benden'] else m.get('gonderen_adi') or ad}: {m['metin']}" for m in gecmis[-ayarlar.al("baglam_mesaj"):])
-    tahmin = kuyruk.ekle(Is("eleme", KART_SISTEM, f"Kişi adı (rehber): {ad}\nSohbet:\n{metin}", aciklama=f"Kişi kartı çıkarılıyor: {ad}")).bekle(300) or {}
+    tahmin = kuyruk.ekle(Is("eleme", KART_SISTEM, f"Kişi adı (rehber): {ad}\nSohbet:\n{metin}", oncelik=oncelik, aciklama=f"Kişi kartı çıkarılıyor: {ad}")).bekle(300) or {}
     return db.kisi_kaydet(sohbet_id, ad=ad, iliski=tahmin.get("iliski") or "bilinmiyor",
                           hitap=tahmin.get("hitap"), sen_siz=tahmin.get("sen_siz"), guven="tahmin")
 
@@ -102,7 +102,9 @@ def dersler(sohbet_id):
 def hazirla(kuyruk, sohbet_id, sohbet_adi, gelenler, talimat=None):
     """gelenler: cevaplanacak mesaj satırları (db.mesajlar). Taslak id'si döner."""
     gecmis = db.son_mesajlar(sohbet_id, 40)
-    kart = kart_getir(kuyruk, sohbet_id, sohbet_adi, gecmis)
+    # sahibi konuşurken istedi: normal öncelik canlı konuşmanın bitmesini, konuşma da bu taslağı bekler (dakikalarca kilitlenir)
+    oncelik = "acil" if talimat else ""
+    kart = kart_getir(kuyruk, sohbet_id, sohbet_adi, gecmis, oncelik)
     ornek = ornekler(sohbet_id, kart["iliski"])
     try:  # benzer geçmiş durumlar ve yazış alışkanlığı; hata olursa taslak yine hazırlanır
         cift = benzer.benzer_cevaplar(sohbet_id, [m["metin"] for m in gelenler])
@@ -128,7 +130,7 @@ def hazirla(kuyruk, sohbet_id, sohbet_adi, gelenler, talimat=None):
                   "Tek seçenek yeter.")
     gecerli = {m["id"] for m in gecmis}
     for deneme in range(2):
-        cevap = kuyruk.ekle(Is("taslak", sistem(), istem, aciklama=f"{sohbet_adi}: {len(gelenler)} mesaja cevap" + (" (sahibinin sözlü talimatı)" if talimat else ""))).bekle() or {}
+        cevap = kuyruk.ekle(Is("taslak", sistem(), istem, oncelik=oncelik, aciklama=f"{sohbet_adi}: {len(gelenler)} mesaja cevap" + (" (sahibinin sözlü talimatı)" if talimat else ""))).bekle() or {}
         secenekler = []
         for sec in cevap.get("secenekler") or []:
             if not isinstance(sec, dict):

@@ -138,8 +138,10 @@ class Kuyruk:
     def _hizli_isci(self):
         while True:
             is_ = self.hizli.get()
-            while is_.oncelik != "acil" and self._canli_var():  # canlı konuşma bitene kadar bekle
+            if is_.oncelik != "acil" and self._canli_var():  # canlı konuşma bitene kadar bekle
+                self.hizli.put(is_)  # elde tutma: canlı konuşmanın kendi acil işi bunun arkasında kalmasın (sıra anahtarı aynı, yeri değişmez)
                 time.sleep(0.3)
+                continue
             try:
                 self._calistir(is_)
             except Exception as e:

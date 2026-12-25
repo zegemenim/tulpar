@@ -117,6 +117,8 @@ def mesaj_kaydet(m):
 
 
 def eleme_kaydet(mesaj_id, sonuc):
+    if sonuc.get("onem"):  # bildirim buna göre gider: karar, mesajın yazıldığı andan dakikalar sonra çıkabiliyor
+        sonuc = {**sonuc, "eleme_zamani": time.time()}
     yaz("UPDATE mesajlar SET eleme=? WHERE id=?", json.dumps(sonuc, ensure_ascii=False), mesaj_id)
 
 

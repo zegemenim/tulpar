@@ -30,6 +30,12 @@ KURALLAR = [
     ("rahatsiz_etme_ac", re.compile(r"(?i)rahatsız etme(yi)?\s*(aç|ac|başlat|baslat|devreye)|odak(\s*modu)?\s*(aç|ac)|sessiz mod(a)?\s*(geç|gec|aç|ac)")),
     ("rahatsiz_etme_kapat", re.compile(r"(?i)rahatsız etme(yi)?\s*(kapat|bitir|iptal)")),
 ]
+# "geç", "sonraki", "durdur", "devam et" günlük konuşmada da geçer ("işe geç kalacağım", "sonraki toplantım kaçta"): müzik komutu sayılması için
+# ya müzikten söz edilmeli ya da cümle komutun kendisinden ibaret olmalı
+MUZIK = re.compile(r"(?i)\b(şarkı|sarki|parça|parca|müzi[kğ]|muzi[kg]|video|medya|çalan|calan)|en son çalın")
+YALIN = re.compile(r"(?i)^(?:(?:mac|telefon|bilgisayar)\w*(?:['’]\w+)?\s+|lütfen\s+|şimdi\s+|biri?\s+)*"
+                   r"(?:(?:kaldığı yerden\s+)?devam et(?:tir)?|kaldığı yerden\s+(?:çal|cal|aç|ac|başlat)|dur|durdur|duraklat|sustur|geç|atla|"
+                   r"(?:sonraki|sıradaki|siradaki|önceki|onceki)(?:ne|ye)?(?:\s+(?:geç|gec|çal|cal|aç|ac|dön|don))?)(?:\s+lütfen)?[.!]?$")
 SARKI = re.compile(r"(?i)^(.{3,60}?)\s+(?:çal|cal|oynat)$")
 ETIKET = {"sarki_cal": "şarkı aranıp çalınıyor", "muzik_chrome": "müzik kaynağı Chrome", "muzik_sistem": "müzik kaynağı sistem", "medya_devam": "müzik devam ediyor", "medya_dur": "duraklatıldı", "medya_sonraki": "sonraki parça", "medya_onceki": "önceki parça",
           "medya_cal": "müzik başlatıldı", "sessiz": "ses kapatıldı", "ses_ayar": "ses ayarlandı", "parlaklik_ayar": "parlaklık ayarlandı", "ses_ac": "ses açıldı", "ses_kis": "ses kısıldı",
@@ -52,6 +58,8 @@ def tani(metin):
         return None
     for islem, desen in KURALLAR:
         if desen.search(m):
+            if islem.startswith("medya_") and (re.search(r"(?i)\bgeç kal", m) or not (MUZIK.search(m) or YALIN.match(m))):
+                continue
             sayi = SAYI.search(m)
             return islem, _hedef(m), (min(int(sayi.group(1)), 100) if sayi and islem.startswith(("ses", "parlaklik")) and islem.endswith("ayar") else None)
     s = SARKI.match(m)

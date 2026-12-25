@@ -44,20 +44,38 @@ function sohbetListesiYaz() {
 }
 const ad = (jid) => adlar[jid]?.ad || jid.split('@')[0];
 
+let sonHaric = null;  // en son okunabilen liste
 function haricMi(jid) {
-  let h;
-  try { h = JSON.parse(fs.readFileSync(HARIC_YOL, 'utf8')).sohbetler || []; } catch (_) { h = []; }
+  try { sonHaric = JSON.parse(fs.readFileSync(HARIC_YOL, 'utf8')).sohbetler || []; } catch (e) {
+    if (e.code === 'ENOENT') sonHaric = [];
+  }
+  // dosya bozuk ya da tam o anda yazılıyor: son bilinen liste geçerli; o da yoksa hiçbir sohbet okunmaz
+  if (!sonHaric) return true;
+  const h = sonHaric;
   const s = new Set(h.map((x) => x.toLocaleLowerCase('tr')));
   return s.has(jid.toLocaleLowerCase('tr')) || s.has(ad(jid).toLocaleLowerCase('tr'));
 }
 
-function tulparaGonder(veri) {
+// WhatsApp aynı kişiyi iki kimlikle iletebilir (numara@s.whatsapp.net ve ...@lid): biri kapalıysa ikisi de kapalı sayılır
+const haricAnahtar = (key) => haricMi(key?.remoteJid || '') || (!!key?.remoteJidAlt && haricMi(key.remoteJidAlt));
+
+const BEKLEME_MS = 5000;
+/** Tulpar kapalıysa (güncelleme, yeniden başlatma) mesaj kaybolmasın: yarım saat boyunca yeniden dener. */
+async function tulparaGonder(veri) {
+  for (let deneme = 0; deneme < 360; deneme++) {
+    if (deneme) await bekle(BEKLEME_MS);
+    if (await tulparaDene(veri, deneme)) return;
+  }
+  log('HATA Tulpar yarım saattir kapalı, bir mesaj iletilemedi');
+}
+
+function tulparaDene(veri, deneme) {
   return new Promise((ok) => {
     const govde = Buffer.from(JSON.stringify(veri));
     const r = http.request(TULPAR + '/mesaj', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': govde.length, 'x-tulpar-anahtar': ANAHTAR },
-    }, (y) => { y.resume(); y.on('end', ok); });
-    r.on('error', (e) => { log(`HATA Tulpar'a iletilemedi: ${e.message}`); ok(); });
+    }, (y) => { y.resume(); y.on('end', () => ok(true)); });
+    r.on('error', (e) => { if (!deneme) log(`HATA Tulpar'a iletilemedi, yeniden denenecek: ${e.message}`); ok(false); });
     r.end(govde);
   });
 }
@@ -101,9 +119,10 @@ function donustur(msg, gecmis = false) {
 let gecmisSayac = 0;
 async function gecmisGonder(mesajlar) {
   for (const m of mesajlar) {
-    if (haricMi(m.sohbet_id)) continue;
-    m.sohbet_adi = ad(m.sohbet_id);
-    await tulparaGonder(m);
+    const { diger_kimlik, ...veri } = m;
+    if (haricMi(m.sohbet_id) || (diger_kimlik && haricMi(diger_kimlik))) continue;
+    veri.sohbet_adi = ad(m.sohbet_id);
+    await tulparaGonder(veri);
     if (++gecmisSayac % 2000 === 0) log(`WhatsApp gecmisi aliniyor: ${gecmisSayac} mesaj`);
   }
 }
@@ -176,7 +195,7 @@ async function baglan() {
   sock.ev.on('messaging-history.set', async ({ chats, contacts, messages, isLatest, progress }) => {
     for (const k of contacts || []) adKaydet(k.id, k.name || k.notify, false);
     for (const c of chats || []) adKaydet(c.id, c.name, isJidGroup(c.id));
-    const donusen = (messages || []).map((m) => donustur(m, true)).filter(Boolean);
+    const donusen = (messages || []).map((m) => { const d = donustur(m, true); return d && { ...d, diger_kimlik: m.key.remoteJidAlt }; }).filter(Boolean);
     if (!onayli()) {
       if (donusen.length) fs.appendFileSync(GECMIS_HAM, donusen.map((m) => JSON.stringify(m)).join('\n') + '\n', { mode: 0o600 });
     } else {
@@ -189,10 +208,10 @@ async function baglan() {
     for (const msg of messages) {
       // teşhis için sadece tür bilgisi (içerik yok): hangi mesaj neden işlenmedi görülsün
       const jid = msg.key.remoteJid || '';
-      const neden = !onayli() ? 'onaysiz' : haricMi(jid) ? 'haric' : !msg.message ? 'icerik-yok(sifre cozulemedi?)' : 'islendi';
+      const neden = !onayli() ? 'onaysiz' : haricAnahtar(msg.key) ? 'haric' : !msg.message ? 'icerik-yok(sifre cozulemedi?)' : 'islendi';
       if (neden !== 'islendi') log(`WHATSAPP ATLADI | ${neden === 'haric' ? 'kapalı sohbet, içerik okunmadı' : neden} | ${jid.split('@')[1] || '?'} ${getContentType(msg.message || {}) || '-'}`);
       try {
-        if (!onayli() || haricMi(msg.key.remoteJid || '')) continue;  // içerik hiçbir yere gitmez
+        if (!onayli() || haricAnahtar(msg.key)) continue;  // içerik hiçbir yere gitmez
         if (msg.key.fromMe && msg.message?.reactionMessage?.text) {  // sahibin verdiği tepkiler: hangi emojiyi kullandığını öğrenmek için
           fs.appendFileSync(path.join(VERI, 'tepkiler.jsonl'), JSON.stringify({ emoji: msg.message.reactionMessage.text, hedef: msg.message.reactionMessage.key?.id, zaman: Date.now() / 1000 }) + '\n', { mode: 0o600 });
           continue;

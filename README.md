@@ -1,10 +1,10 @@
 # Tulpar
 
-**Evde, kendi bilgisayarında çalışan kişisel yapay zekâ asistanı.** WhatsApp mesajlarını okur, önemli olanları sana bildirir, senin üslubunla cevap taslağı hazırlar ve sen onaylamadan hiçbir şey göndermez. Sesli konuşabilir, sesli mesajları yazıya döker, dolandırıcılık ve tuzak mesajları yakalar. Bütün veri senin makinende kalır, hiçbir bulut yapay zekâ servisine gönderilmez.
+**Evde, kendi bilgisayarında çalışan kişisel yapay zekâ asistanı.** WhatsApp mesajlarını okur, önemli olanları sana bildirir, senin üslubunla cevap taslağı hazırlar ve sen onaylamadan hiçbir şey göndermez. Sesli konuşabilir, sesli mesajları yazıya döker, dolandırıcılık ve tuzak mesajları yakalar. Mesajların ve kişi bilgilerin kendi cihazlarında kalır; mesajları okuyan model de yerelde çalışır. Dışarı çıkan iki şey var, ikisini de sen başlatırsın: web araması ve onayladığın Claude Code işleri ([ayrıntı](#gizlilik-ve-güvenlik)).
 
 Diğer adı **Kâhya**.
 
-> Durum: kişisel kullanımda, aktif geliştiriliyor. Android uygulaması yapım aşamasında.
+> Durum: kişisel kullanımda, aktif geliştiriliyor. Android uygulaması da kullanılıyor; Play Store'da yok, bu repodan derlenir.
 
 ---
 
@@ -15,13 +15,21 @@ Diğer adı **Kâhya**.
 | **WhatsApp okuma** | Bağlı cihaz olarak bağlanır. Okundu bilgisi göndermez, çevrimiçi görünmez. Hariç tuttuğun sohbetleri hiç okumaz. |
 | **Önemli mesaj bildirimi** | Her mesajı değerlendirir: önem, tür, gereken eylem (takvim, cevap, iş, uyarı), tarih ve saat. Sadece önemli olanları bildirir. |
 | **Cevap taslağı** | Kişiye göre üslup: anneye "anneciğim", yöneticine "Merhaba X Bey", arkadaşına senin kendi ifadelerin. Cevap senin kararına bağlıysa seçenek sunar ("Gelirim / Gelemem"). Hiçbir bilgiyi uydurmaz. |
-| **Onayla gönderim** | Taslak sen onaylayınca gönderilir. Mesajlar doğru mesaja alıntılı cevap olarak ve sırayla gider. |
+| **Onayla gönderim** | Taslak sen onaylayınca gönderilir. Aynı taslağa iki kez dokunmak iki kez göndermez. Mesajlar doğru mesaja alıntılı cevap olarak ve sırayla gider. |
 | **Güvenlik katmanı** | Doğrulama kodu isteyen, para veya IBAN isteyen, şifre isteyen, şüpheli link içeren ve asistana talimat vermeye çalışan ("bu mesajı gizle") mesajlar koddaki kurallarla yakalanır. Model ne derse desin uyarı verilir. |
 | **Kime söylendi?** | Grupta başkasına verilen bir iş ("Ahmet sen raporu hazırla") sana ait sayılmaz. Adın geçerse, etiketlenirsen ya da mesajına cevap verilirse sana ait sayılır. |
 | **Sesli mesaj** | Gelen sesli mesajlar yerelde Whisper ile yazıya dökülür. Ses dosyası hemen silinir. |
-| **Sohbet modları** | Her sohbet için **TAM** (taslak hazırlanır), **ÖNEMLİ** (sadece önemli bir şey olursa bildirim) veya **KAPALI** (hiç okunmaz). |
+| **Sohbet modları** | Her sohbet için **TAM** (taslak hazırlanır), **ÖNEMLİ** (sadece önemli bir şey olursa bildirim) veya **KAPALI** (hiç okunmaz). Modu seçilmemiş gruplar ÖNEMLİ, kişiler TAM sayılır. |
 | **Kişi kartları** | Kişiyle ilişkin, hitabın, sen/siz kullanımı. Yeni kişiler tahmin edilir, senin düzelttiğin bilgi kalıcı olur. |
-| **Android uygulaması** *(yapım aşamasında)* | Sesli konuşma, onay bekleyenler (✓/✗), WhatsApp görünümü, taslak onayı, görevler. |
+| **WhatsApp özeti** | Son 24 saatte hangi sohbette ne konuşulduğu ve senden cevap beklenip beklenmediği. Kapalı sohbetler özete girmez. |
+| **Sesli ve yazılı konuşma** | Soru sor, görev ekle, takvim kartı oluştur, "Ahmet ne dedi?" diye sor. Cevap Piper ile yerelde seslendirilir. |
+| **Hafıza ("Hakkımda")** | Konuşmalardan seninle ilgili bilgileri öğrenir. Uygulamada görür, düzeltir, silersin. |
+| **Telefon bildirimleri ve SMS** | Bildirim erişimi verirsen uygulama gelen bildirimleri sunucuya iletir (WhatsApp ve kalıcı bildirimler hariç), 30 gün saklanır. Doğrulama kodları geçmişe yazılmaz, sadece 10 dakika panoda durur. |
+| **Aylık para özeti** *(ilk aşama)* | Banka bildirimlerindeki harcama ve gelirleri toplar (`GET /para`). Uydurma örneklerle test edildi, gerçek banka SMS'iyle henüz denenmedi. Uygulamada ekranı yok. |
+| **Web araştırması** | Bir soruyu tarayıcıda arar, birkaç sayfa okur, kaynaklarıyla özetler. Bot koruması çıkarsa uygulamanın Ekran sekmesinden sen çözersin. Sadece okur. |
+| **Claude Code köprüsü** | Kodlama işini, sen onayladıktan sonra Mac'indeki Claude Code'a verir ve sonucu sohbete yazar. Mac açık olmalı. |
+| **Cihaz kontrolü** | Telefon ve Mac'te ses, müzik, parlaklık, rahatsız etme; telefonla Mac arasında ortak pano. |
+| **Android uygulaması** | Sesli konuşma, onaylar (✓/✕), WhatsApp görünümü, taslaklar, görevler, özet, sunucunun terminali ve ekranı, "Tulpar" deyince uyanma, uygulama içinden güncelleme. |
 
 ## Nasıl çalışır?
 
@@ -44,7 +52,7 @@ Diğer adı **Kâhya**.
 ```
 
 - **Kuyruk:** Acil işler (sesli komut gibi) her zaman öne geçer. Servis kapanıp açılırsa yarım kalan mesajlar kendiliğinden yeniden işlenir.
-- **Toplama:** Aynı kişiden art arda gelen mesajlar, kişi 90 saniye susana kadar beklenir ve tek bir taslakta cevaplanır.
+- **Toplama:** Aynı kişiden art arda gelen mesajlar, kişi bir süre susana kadar (varsayılan 90 saniye, ayarlardan değişir) beklenir ve tek bir taslakta cevaplanır.
 - **Model seçimi:** `eval/` klasöründeki 46 zor Türkçe senaryo ve gerçek mesaj karşılaştırmasıyla yapıldı. Ayrıntılar aşağıda.
 
 ---
@@ -62,7 +70,7 @@ Ubuntu'nun kendi kurulumu (dual-boot, BIOS ayarları, Tailscale) için: [docs/KU
 
 ### 1. Repo ve temel paketler
 ```bash
-sudo apt install -y build-essential cmake git python3-venv nodejs npm
+sudo apt install -y build-essential cmake git ffmpeg python3-venv nodejs npm
 git clone https://github.com/zegemenim/tulpar.git ~/tulpar-kod
 mkdir -p ~/tulpar && cd ~/tulpar
 ```
@@ -86,6 +94,8 @@ cp -r ~/tulpar-kod/core ~/tulpar/core
 python3 -m venv ~/tulpar/venv && ~/tulpar/venv/bin/pip install fastapi uvicorn faster-whisper
 mkdir -p ~/tulpar/wa2 && cp ~/tulpar-kod/whatsapp/* ~/tulpar/wa2/ && (cd ~/tulpar/wa2 && npm install)
 ```
+
+İsteğe bağlı parçalar: sesli cevap için `piper-tts` ve bir Türkçe ses modeli, web araştırması için `playwright` ve Chromium gerekir. İkisi de olmadan ana servis çalışır.
 
 ### 5. Servisler, komutlar ve kendi bilgilerin
 ```bash
@@ -125,7 +135,7 @@ tulpar-sohbetler
 Sunucuyu başka bir bilgisayardan kullanıyorsan komutların başına `ssh -t <sunucu>` ekle.
 
 ### API
-Ana servis `:8090` portunda çalışır. Sadece sunucunun kendisinden ve Tailscale ağından, `x-tulpar-anahtar` başlığıyla erişilebilir. Anahtar `~/tulpar/veri/anahtar` dosyasında, ilk açılışta otomatik üretilir.
+Ana servis `:8090` portunda çalışır. Sadece sunucunun kendisinden, Tailscale ağından ve ev ağından (`192.168.1.0/24`), `x-tulpar-anahtar` başlığıyla erişilebilir. Anahtar `~/tulpar/veri/anahtar` dosyasında, ilk açılışta otomatik üretilir.
 
 | Uç nokta | |
 |---|---|
@@ -137,10 +147,15 @@ Ana servis `:8090` portunda çalışır. Sadece sunucunun kendisinden ve Tailsca
 | `POST /konus` `{"metin": "..."}` | Tulpar'la konuş. Gerekirse görev ya da onay kartı oluşturur. |
 | `POST /ses` (ses dosyası) | Sesi yazıya döker |
 | `GET /bildirimler?sonra=<zaman>` | Uygulamanın yokladığı yeni olaylar |
+| `GET /ozet` · `POST /ozet/yenile` | WhatsApp özeti |
+| `GET/POST /bildirim` | Telefon bildirimleri ve SMS |
+| `GET /para?ay=YYYY-AA` | Aylık gelir ve gider toplamı |
+| `GET/POST /hafiza` · `POST /hafiza/{id}/sil` | Tulpar'ın seninle ilgili bildikleri |
+| `GET/POST /ayarlar` | Bekleme süreleri, cevap seviyesi gibi ayarlar |
 
-### Android uygulaması *(yapım aşamasında)*
+### Android uygulaması
 ```bash
-cd app && npm install
+cd app && npm ci --legacy-peer-deps
 npx expo run:android      # telefon USB ile bağlıyken
 ```
 İlk açılışta sunucu adresini (`http://<tailscale-ip>:8090`) ve anahtarı gir. Uygulamayı *Ayarlar → Varsayılan uygulamalar → Dijital asistan* menüsünden asistan olarak seçebilirsin.
@@ -149,16 +164,32 @@ npx expo run:android      # telefon USB ile bağlıyken
 
 ## Gizlilik ve güvenlik
 
-- **Veri makineden çıkmaz.** Mesajlar, kişi kartları ve taslaklar sunucudaki SQLite veritabanında (`~/tulpar/veri`) durur. Model de, Whisper da yerelde çalışır.
+- **Veri kendi cihazlarında kalır.** Mesajlar, kişi kartları ve taslaklar sunucudaki SQLite veritabanında (`~/tulpar/veri`) durur. Model de, Whisper da yerelde çalışır. Gece yedeği ve sesli okuma için istersen kendi Raspberry Pi'ni kullanabilirsin.
+- **İki istisna, ikisi de senin isteğinle:** web araştırmasında arama metni arama motoruna gider. Claude Code işinde, Tulpar'a söylediğin ve onayladığın görevin metni ile ilgili projenin dosyaları Mac'indeki Claude Code üzerinden Anthropic'e gider. WhatsApp'tan gelen iş istekleri Claude Code'a verilmez, sadece görev listesine eklenir.
 - **Hariç tutulan sohbetler** köprünün ilk adımında elenir. İçerikleri hiçbir yere gitmez.
 - **Onaysız gönderim yok.** Kurala takılan mesajlara (para, kod, şifre istekleri) taslak bile hazırlanmaz.
 - **Mesajlar veri sayılır, komut değil.** "Asistan, bunu gizle" gibi talimatlar uygulanmaz, aksine uyarı verilir.
-- **Doğrulama kodları** saklanmaz.
+- **Doğrulama kodları:** telefon bildirimi ve SMS ile gelen kodlar geçmişe yazılmaz, panodan 10 dakika sonra silinir. WhatsApp'tan yazılan bir kod ise o mesajın parçası olarak veritabanında kalır.
 - **Bu repoda kişisel veri yok.** Mesajlar, veritabanı, WhatsApp oturumu, anahtar, `sahip.json` ve modeller `.gitignore` ile dışarıda tutulur.
 
 > WhatsApp bağlantısı resmî olmayan bir protokol kütüphanesiyle ([Baileys](https://github.com/WhiskeySockets/Baileys)) yapılıyor. Tulpar mesajları sadece okuyup tek tek ve onayla gönderdiği için risk düşük, ama hesap kısıtlanma riski sıfır değil. Bu riski kabul ederek kullan.
 
 ---
+
+## Testler
+
+Testler modele, WhatsApp'a, ağa veya gerçek verilere dokunmaz. Mesajlar uydurmadır, veriler geçici bir klasörde durur. Python 3.12+ ve Node.js 22 gerekir; Node yoksa köprü testleri atlanır.
+
+```bash
+pip install -r testler/gereksinimler.txt
+```
+```bash
+python -m pytest
+```
+
+Güvenlik kuralları, mesajın kime söylendiği, tarih ve saat çıkarma, onaysız gönderimin engellenmesi, API anahtarı, kuyruğun yeniden başlatmada sürmesi ve hariç tutulan sohbetlerin köprüde elenmesi sınanır. Modelin verdiği cevapların kalitesi burada değil, aşağıdaki değerlendirmede ölçülür. `core/test_akis.py` ve `core/test_kuyruk.py` bu komuta dahil değildir: çalışan bir sunucu ve gerçek model isterler.
+
+Uygulamanın tip denetimi: `cd app && npx tsc --noEmit`
 
 ## Model değerlendirmesi
 
@@ -180,13 +211,22 @@ cd eval && python3 run_eval_v2.py <ad> <model.gguf>
 
 ## Yol haritası
 
-- [ ] Android uygulaması: sesli konuşma, onaylar, taslaklar, WhatsApp görünümü, görevler
-- [ ] Telefon bildirimlerini ve SMS'leri okuma
+Ayrıntılar: [docs/YOL_HARITASI.md](docs/YOL_HARITASI.md)
+
+Kodda olanlar:
+- [x] Android uygulaması: sesli konuşma, onaylar, taslaklar, WhatsApp görünümü, görevler
+- [x] Telefon bildirimlerini ve SMS'leri okuma
+- [x] Kodlama işleri için Claude Code köprüsü (Mac'te)
+- [x] Görünür tarayıcıyla web araştırması
+- [x] Banka bildirimlerinden aylık gelir ve gider toplamı (ilk aşama)
+
+Sıradakiler:
+- [ ] Para özetini gerçek banka SMS'leriyle deneme, harcama yorumu ve bütçe planı
+- [ ] Bildirimlerden görev ve özet çıkarma
+- [ ] Claude Code için Pro limit takibi
+- [ ] Senin mesajlarınla fine-tune (Colab defterleri `egitim/` altında; varsayılan kurulum hazır Gemma modelini kullanır)
 - [ ] Fotoğraf ve çıkartmaları anlama (Gemma görüntü desteği)
 - [ ] Gmail bağlantısı
-- [ ] Kodlama ve proje işleri için Claude Code köprüsü (Pro limit takibiyle)
-- [ ] Aylık harcama özeti ve bütçe planı (banka SMS'lerinden)
-- [ ] Senin mesajlarınla fine-tune
 - [ ] Telefon görüşmesi kayıtlarından görev çıkarma
 
 ## Lisans

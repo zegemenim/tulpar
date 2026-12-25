@@ -12,7 +12,7 @@ import db
 
 _onbellek = {"zaman": 0.0, "ciftler": []}
 _EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿]")
-_SAAT = re.compile(r"\b\d{1,2}[:.]\d{2}\b|\b\d{1,2}\s*(?:da|de|ta|te|'da|'de)\b")
+_SAAT = re.compile(r"\b\d{1,2}[:.]\d{2}\b|\b\d{1,2}\s*['’]?(?:da|de|ta|te)\b")
 
 
 def _ngram(metin):
@@ -83,9 +83,12 @@ def uslup_ozeti(sohbet_id):
 def uydurma_var(taslak_metinleri, baglam):
     """Taslakta, konuşmada geçmeyen saat/gün-saat ifadesi varsa o ifadeleri döner."""
     b = baglam.lower()
+    sayilar = {int(x) for x in re.findall(r"(?<!\d)\d{1,2}(?!\d)", b)}
+    sayilar |= {x - 12 for x in sayilar if x > 12}  # "17:00" -> "5'te" uydurma değil
     bulunan = []
     for t in taslak_metinleri:
         for m in _SAAT.findall(t.lower()):
-            if m not in b:
+            tek = re.match(r"\d+(?![:.\d])", m)  # "5'te", "5 te": konuşmada "saat 5" geçiyorsa yazım farkı önemsiz
+            if int(tek.group()) not in sayilar if tek else m not in b:
                 bulunan.append(m)
     return bulunan

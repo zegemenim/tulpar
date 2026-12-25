@@ -1,9 +1,11 @@
 // Bir WhatsApp sohbeti: mesajlar WhatsApp gibi, alıntılar görünür; Tulpar'ın kararları ve bekleyen taslaklar altta.
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
+import { BosDurum, HataSeridi } from '../../bilesenler/ListeDurumu';
 import TaslakKart from '../../bilesenler/TaslakKart';
 import { istek, Mesaj, saat, Taslak } from '../../lib/api';
+import { hataMetni } from '../../lib/hata';
 import { useRenk } from '../../lib/tema';
 
 type Veri = { mesajlar: Mesaj[]; taslaklar: Taslak[]; mod: string | null };
@@ -14,17 +16,21 @@ export default function SohbetEkrani() {
   const { id, ad } = useLocalSearchParams<{ id: string; ad?: string }>();
   const nav = useNavigation();
   const [veri, setVeri] = useState<Veri | null>(null);
+  const [hata, setHata] = useState<string | null>(null);
   const liste = useRef<FlatList>(null);
 
   useLayoutEffect(() => { nav.setOptions({ title: ad || 'Sohbet' }); }, [nav, ad]);
   const yenile = useCallback(async () => {
-    try { setVeri(await istek<Veri>(`/sohbet/${encodeURIComponent(id)}`)); } catch {}
+    try { setVeri(await istek<Veri>(`/sohbet/${encodeURIComponent(id)}`)); setHata(null); } catch (e) { setHata(hataMetni(e)); }
   }, [id]);
   useFocusEffect(useCallback(() => { yenile(); }, [yenile]));
 
   const grup = id?.endsWith('@g.us');
-  const mod = veri?.mod ?? (grup ? 'onemli' : 'tam');
-  const modDegis = async (m: string) => { await istek(`/sohbet/${encodeURIComponent(id)}/mod`, { mod: m }); yenile(); };
+  const mod = veri && (veri.mod ?? (grup ? 'onemli' : 'tam'));  // yüklenmeden hiçbir mod seçili görünmesin
+  const modDegis = async (m: string) => {
+    try { await istek(`/sohbet/${encodeURIComponent(id)}/mod`, { mod: m }); } catch (e) { Alert.alert('Mod değişmedi', hataMetni(e)); }
+    yenile();
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: r.zemin }}>
@@ -36,9 +42,11 @@ export default function SohbetEkrani() {
           </Pressable>
         ))}
       </View>
+      <HataSeridi hata={hata} tekrar={yenile} />
       <FlatList ref={liste} data={veri?.mesajlar ?? []} keyExtractor={(m) => m.id}
         onContentSizeChange={() => liste.current?.scrollToEnd({ animated: false })}
         contentContainerStyle={{ padding: 10 }}
+        ListEmptyComponent={<BosDurum yuklendi={veri !== null} hata={hata} bos={mod === 'kapali' ? 'Bu sohbet KAPALI: Tulpar mesajlarını okumaz.' : 'Bu sohbette henüz mesaj yok.'} />}
         renderItem={({ item: m }) => {
           const ben = !!m.benden;
           const e = m.eleme && !('gecmis' in m.eleme) ? m.eleme : null;

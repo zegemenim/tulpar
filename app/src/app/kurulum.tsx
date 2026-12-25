@@ -21,7 +21,7 @@ export default function Kurulum() {
       await bildirimleriBaslat().catch(() => {});
       router.replace('/');
     } catch (e: any) {
-      Alert.alert('Bağlanamadı', `${e.message}\n\nTailscale açık mı, adres ve anahtar doğru mu?`);
+      Alert.alert('Bağlanamadı', `${e.message}\n\nAdres http:// ile başlayıp :8090 ile bitmeli, anahtar eksiksiz olmalı.`);
     } finally {
       setDeniyor(false);
     }

@@ -60,11 +60,7 @@ def kod_cikar(metin):
 
 
 def _yukle():
-    try:
-        satirlar = [json.loads(s) for s in DOSYA.read_text().splitlines() if s.strip()]
-    except (FileNotFoundError, ValueError):
-        return []
-    return [s for s in satirlar if time.time() - s["zaman"] < SAKLAMA_SN]
+    return [s for s in para.satirlari_oku(DOSYA) if time.time() - s["zaman"] < SAKLAMA_SN]
 
 
 def yaz(paket, baslik, metin, tur="bildirim", zaman=None):

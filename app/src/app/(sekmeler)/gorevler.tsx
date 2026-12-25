@@ -1,15 +1,18 @@
 // Görevler: yazarak veya sesle ekle, dokununca bitir. Sesle eklemede Tulpar tarihi/saati kendisi çıkarır.
 import { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { BosDurum, HataSeridi } from '../../bilesenler/ListeDurumu';
 import { Gorev, istek } from '../../lib/api';
+import { hataMetni } from '../../lib/hata';
 import { durumYazisi, useSesliAsistan } from '../../lib/ses';
 import { useRenk } from '../../lib/tema';
 
 export default function Gorevler() {
   const r = useRenk();
-  const [acik, setAcik] = useState<Gorev[]>([]);
+  const [acik, setAcik] = useState<Gorev[] | null>(null);
+  const [hata, setHata] = useState<string | null>(null);
   const [biten, setBiten] = useState<Gorev[]>([]);
   const [yazi, setYazi] = useState('');
   const [yuk, setYuk] = useState(false);
@@ -20,7 +23,8 @@ export default function Gorevler() {
     try {
       setAcik(await istek<Gorev[]>('/gorevler?durum=acik'));
       setBiten((await istek<Gorev[]>('/gorevler?durum=bitti')).slice(0, 15));
-    } catch {} finally { setYuk(false); }
+      setHata(null);
+    } catch (e) { setHata(hataMetni(e)); } finally { setYuk(false); }
   }, []);
   useFocusEffect(useCallback(() => { yenile(); }, [yenile]));
 
@@ -33,7 +37,7 @@ export default function Gorevler() {
     asistan.sor(`Görev ekle: ${m}`, false);
   };
   const degistir = async (g: Gorev) => {
-    await istek(`/gorev/${g.id}`, { durum: g.durum === 'acik' ? 'bitti' : 'acik' });
+    try { await istek(`/gorev/${g.id}`, { durum: g.durum === 'acik' ? 'bitti' : 'acik' }); } catch (e) { Alert.alert('Görev değişmedi', hataMetni(e)); }
     yenile();
   };
 
@@ -59,9 +63,11 @@ export default function Gorevler() {
         </Pressable>
       </View>
       {asistan.durum !== 'bos' && <Text style={{ color: r.soluk, padding: 8, textAlign: 'center' }}>{durumYazisi[asistan.durum]}</Text>}
+      {asistan.hata ? <Text style={{ color: r.kirmizi, paddingHorizontal: 12, paddingTop: 8 }}>{asistan.hata}</Text> : null}
       {son && <Text style={{ color: r.soluk, paddingHorizontal: 12, paddingTop: 8 }}>Tulpar: {son}</Text>}
+      <HataSeridi hata={hata} tekrar={yenile} />
       <ScrollView contentContainerStyle={{ padding: 12 }} refreshControl={<RefreshControl refreshing={yuk} onRefresh={yenile} />}>
-        {acik.length ? acik.map(satir) : <Text style={{ color: r.soluk }}>Açık görev yok.</Text>}
+        {acik?.length ? acik.map(satir) : <BosDurum yuklendi={acik !== null} hata={hata} bos="Açık görev yok." />}
         {biten.length > 0 && <Text style={[s.bolum, { color: r.soluk }]}>BİTENLER</Text>}
         {biten.map(satir)}
       </ScrollView>
