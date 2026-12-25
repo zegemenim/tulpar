@@ -53,7 +53,7 @@ def _ilgili(metin, soru, sinir=SAYFA_KARAKTER):
     return " ".join(parcalar[i] for i in sorted(secilen))
 
 
-PI_AYAR = pathlib.Path.home() / "tulpar/veri/pi-arastir.json"  # {"adres": "http://192.168.1.2:8096", "anahtar": "..."}; yoksa HP'de yapılır
+PI_AYAR = pathlib.Path.home() / "tulpar/veri/pi-arastir.json"  # {"adres": "http://PI-ADRESI:8096", "anahtar": "..."}; yoksa HP'de yapılır
 
 
 def ara(soru, n=SAYFA_SAYISI, bildir=None):

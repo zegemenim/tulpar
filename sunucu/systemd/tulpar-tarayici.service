@@ -3,7 +3,7 @@ Description=Tulpar görünür tarayıcı (sanal ekran + VNC + Chromium; telefond
 After=network-online.target
 
 [Service]
-User=zegemenim
+User=KULLANICI
 ExecStart=/usr/local/bin/tulpar-tarayici-ic
 KillMode=control-group
 TimeoutStopSec=15

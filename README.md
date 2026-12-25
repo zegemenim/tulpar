@@ -109,6 +109,8 @@ sudo systemctl enable --now tulpar-llm@hizli tulpar tulpar-wa
 { "ad": "Ali", "tam_ad": "Ali Yılmaz", "adlar": ["ali", "yilmaz"] }
 ```
 
+Gece yedeğini başka bir bilgisayara almak istersen `sunucu/yedek.conf.ornek` dosyasını `~/tulpar/veri/yedek.conf` olarak kopyala ve doldur. Bu dosya yoksa `tulpar-yedekle` yedek almaz ve nedenini yazarak hata verir.
+
 ### 6. WhatsApp'ı bağla
 ```bash
 tulpar-qr
