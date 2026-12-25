@@ -11,7 +11,7 @@ import wave
 
 from kuyruk import log
 
-MODEL = "/home/zegemenim/tulpar/models/piper/tr_TR-dfki-medium.onnx"
+MODEL = str(pathlib.Path.home() / "tulpar/models/piper/tr_TR-dfki-medium.onnx")
 _ses = None
 _kilit = threading.Lock()
 _son = 0.0
@@ -51,7 +51,7 @@ def _yukle():
         _ses = PiperVoice.load(MODEL)
 
 
-PI_AYAR = pathlib.Path.home() / "tulpar/veri/pi-ses.json"  # {"adres": "http://192.168.1.2:8095", "anahtar": "..."}; yoksa hep yerelde üretilir
+PI_AYAR = pathlib.Path.home() / "tulpar/veri/pi-ses.json"  # {"adres": "http://PI-ADRESI:8095", "anahtar": "..."}; yoksa hep yerelde üretilir
 
 
 def _pi_uret(metin: str):

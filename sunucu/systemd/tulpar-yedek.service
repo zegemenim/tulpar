@@ -4,6 +4,6 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-User=zegemenim
+User=KULLANICI
 Nice=19
 ExecStart=/usr/local/bin/tulpar-yedekle

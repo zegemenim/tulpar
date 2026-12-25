@@ -1,0 +1,4 @@
+# tulpar-yedekle ayarı. Sunucuda ~/tulpar/veri/yedek.conf olarak durur, depoya girmez.
+# Hedef: yedeğin gideceği bilgisayar (kullanıcı@adres:klasör). Anahtar: ona bağlanan SSH anahtarının yolu.
+YEDEK_HEDEF="KULLANICI@YEDEK-ADRESI:veri"
+YEDEK_ANAHTAR="$HOME/.ssh/ANAHTAR-DOSYASI"

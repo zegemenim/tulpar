@@ -1,12 +1,14 @@
+# Kurulum (Pi'de, bu dosyanın klasöründe):
+#   sed "s/KULLANIC[I]/$(id -un)/g" tulpar-arastir.service | sudo tee /etc/systemd/system/tulpar-arastir.service >/dev/null && sudo systemctl daemon-reload
 [Unit]
 Description=Tulpar web araştırma (salt okunur tarayıcı) — Raspberry Pi
 After=network-online.target
 
 [Service]
-User=zegemenim
-WorkingDirectory=/home/zegemenim/tulpar-pi
+User=KULLANICI
+WorkingDirectory=/home/KULLANICI/tulpar-pi
 Environment=TULPAR_CHROMIUM=/usr/bin/chromium
-ExecStart=/home/zegemenim/tulpar-pi/venv/bin/python /home/zegemenim/tulpar-pi/tulpar-arastir.py
+ExecStart=/home/KULLANICI/tulpar-pi/venv/bin/python /home/KULLANICI/tulpar-pi/tulpar-arastir.py
 Nice=15
 # Pi'nin asıl işleri (Immich, Nextcloud...) önce gelir: bellek dolarsa ilk bu kapanır
 MemoryMax=900M
