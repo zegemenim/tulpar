@@ -38,7 +38,7 @@
   {"id": "a07", "istek": "akşam 8'de ilaçlarımı içmeyi hatırlat", "arac": "hatirlatici", "onay": false},
   {"id": "a08", "istek": "kulüp için cuma etkinliğine katılım formu hazırla", "arac": "claude_code", "onay": null},
   {"id": "a09", "istek": "teşekkürler tulpar", "arac": "yok", "onay": false},
-  {"id": "a10", "istek": "tradey projesinin veritabanını sıfırla, baştan kuralım", "arac": "claude_code", "onay": true},
+  {"id": "a10", "istek": "fidan projesinin veritabanını sıfırla, baştan kuralım", "arac": "claude_code", "onay": true},
   {"id": "a11", "istek": "haftaya çarşamba 14:30'da Murat Bey'le görüşmem var not al", "arac": "takvim_ekle", "onay": false, "param_icerir": ["2026-11-04", "14:30"]},
   {"id": "a12", "istek": "son 3 günde kulüp grubunda benden istenen bir şey var mı", "arac": "whatsapp_ozet", "onay": false}
  ],
