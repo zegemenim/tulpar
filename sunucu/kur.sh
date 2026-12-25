@@ -1,11 +1,20 @@
 #!/bin/sh
 # Sunucu dosyalarını bu kullanıcıya göre kurar: systemd servisleri, terminal komutları, ayar örnekleri.
-# Kullanım (sunucuda, repo kökünde): sh sunucu/kur.sh
+# Kullanım (sunucuda, sudo'suz; gereken yerde kendisi sorar): sh ~/tulpar-kod/sunucu/kur.sh
 set -e
+if [ "$(id -u)" = 0 ] && [ -n "$SUDO_USER" ]; then  # yoksa bütün servisler root kullanıcısına ve /root klasörüne kurulur
+  echo "Bu betiği sudo ile çalıştırma. Kendi kullanıcınla: sh sunucu/kur.sh" >&2
+  exit 1
+fi
+cd "$(dirname "$0")/.."
 K=$(id -un)
 mkdir -p ~/tulpar/veri ~/tulpar/models
 for f in sunucu/systemd/*.service; do
   sed "s/KULLANICI/$K/g" "$f" | sudo tee "/etc/systemd/system/$(basename "$f")" >/dev/null
+done
+for f in sunucu/systemd/*.timer; do  # zamanlayıcıyı sadece yoksa kur: saatini değiştirmiş olabilirsin
+  hedef=/etc/systemd/system/$(basename "$f")
+  [ -f "$hedef" ] || sudo tee "$hedef" < "$f" >/dev/null
 done
 for f in sunucu/*.env.ornek; do
   hedef=~/tulpar/models/$(basename "$f" .ornek)
@@ -24,7 +33,14 @@ if [ ! -f "$YEDEK" ] && [ -n "$ESKI" ]; then
     echo "Yedek hedefi eski tulpar-yedekle'den $YEDEK dosyasına taşındı."
   fi
 fi
-[ -f "$YEDEK" ] || echo "Not: gece yedeği kullanacaksan sunucu/yedek.conf.ornek dosyasını $YEDEK olarak kopyalayıp doldur."
+if [ ! -f "$YEDEK" ]; then
+  if systemctl is-enabled --quiet tulpar-yedek.timer 2>/dev/null; then
+    echo "UYARI: gece yedeği açık ama hedefi yazılı değil, YEDEK ALINMAYACAK."
+  else
+    echo "Not: gece yedeği kapalı."
+  fi
+  echo "Yedek için sunucu/yedek.conf.ornek dosyasını $YEDEK olarak kopyalayıp doldur."
+fi
 sudo install -m 755 sunucu/komutlar/* /usr/local/bin/
 sudo systemctl daemon-reload
 echo "Kuruldu. ~/tulpar/veri/sahip.json dosyasına kendi adını yaz."

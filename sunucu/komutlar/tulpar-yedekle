@@ -5,19 +5,48 @@
 set -e
 VERI=$HOME/tulpar/veri
 AYAR=$VERI/yedek.conf
-hata() { echo "tulpar-yedekle: YEDEK ALINMADI: $1" >&2; logger -t tulpar-yedek "YEDEK ALINMADI: $1"; exit 78; }
-[ -f "$AYAR" ] || hata "$AYAR yok. sunucu/yedek.conf.ornek dosyasini oraya kopyalayip doldur."
+NEDEN="beklenmeyen hata"
+TMP=
+hata() { NEDEN=$1; exit 78; }
+# Başarısız yedek sessiz kalmasın: uygulamanın ana ekranına uyarı kartı düşer (telefona bildirim gelir). Bekleyen kart varsa
+# yenisi açılmaz; yedek alınınca kart kendiliğinden kalkar.
+kart() {
+  $HOME/tulpar/venv/bin/python - "$VERI/tulpar.db" "$1" <<'PY' || true
+import os, sqlite3, sys, time
+if os.path.exists(sys.argv[1]):
+    k = sqlite3.connect(sys.argv[1], timeout=60)
+    bekleyen = "tur='uyari' AND baslik='Gece yedeği alınmadı' AND durum='bekliyor'"
+    if not sys.argv[2]:
+        k.execute(f"UPDATE onaylar SET durum='reddedildi', karar=? WHERE {bekleyen}", (time.time(),))
+    elif not k.execute(f"UPDATE onaylar SET aciklama=? WHERE {bekleyen}", (sys.argv[2],)).rowcount:
+        k.execute("INSERT INTO onaylar (tur,baslik,aciklama,veri,olusturma) VALUES ('uyari','Gece yedeği alınmadı',?,'{}',?)", (sys.argv[2], time.time()))
+    k.commit()
+PY
+}
+bitir() {
+  KOD=$?
+  [ -z "$TMP" ] || rm -rf "$TMP"
+  [ $KOD = 0 ] && return
+  echo "tulpar-yedekle: YEDEK ALINMADI: $NEDEN" >&2
+  logger -t tulpar-yedek "YEDEK ALINMADI: $NEDEN" || true
+  kart "$NEDEN"
+  exit $KOD
+}
+trap bitir EXIT
+[ -f "$AYAR" ] || hata "$AYAR yok. sunucu/yedek.conf.ornek dosyasını oraya kopyalayıp doldur."
 . "$AYAR"
-[ -n "$YEDEK_HEDEF" ] && [ -n "$YEDEK_ANAHTAR" ] || hata "$AYAR icinde YEDEK_HEDEF ve YEDEK_ANAHTAR dolu olmali."
-[ -f "$YEDEK_ANAHTAR" ] || hata "SSH anahtari bulunamadi: $YEDEK_ANAHTAR"
+[ -n "$YEDEK_HEDEF" ] && [ -n "$YEDEK_ANAHTAR" ] || hata "$AYAR içinde YEDEK_HEDEF ve YEDEK_ANAHTAR dolu olmali."
+[ -f "$YEDEK_ANAHTAR" ] || hata "SSH anahtarı bulunamadı: $YEDEK_ANAHTAR"
 GUN=$(date +%F)
 TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
+NEDEN="veritabanının kopyası çıkarılamadı"
 $HOME/tulpar/venv/bin/python - "$VERI/tulpar.db" "$TMP/tulpar.db" <<'PY'
 import sqlite3, sys
 k = sqlite3.connect(sys.argv[1]); h = sqlite3.connect(sys.argv[2]); k.backup(h); h.close(); k.close()
 PY
 for f in haric.json sohbet-modlari.json sahip.json; do [ -f "$VERI/$f" ] && cp "$VERI/$f" "$TMP/"; done
 [ -d "$VERI/egitim" ] && cp -r "$VERI/egitim" "$TMP/egitim"
+NEDEN="yedek bilgisayarına kopyalanamadı (açık mı, ağda mı?)"
 rsync -a -e "ssh -i $YEDEK_ANAHTAR -o BatchMode=yes" "$TMP/" "$YEDEK_HEDEF/$GUN/"
 logger -t tulpar-yedek "yedek alindi: $GUN"
+kart ""
