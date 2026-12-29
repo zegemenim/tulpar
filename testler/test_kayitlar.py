@@ -60,3 +60,23 @@ def test_dogrulama_kodu_bildirimlere_yazilmaz(istemci):
 def test_sifre_gibi_metin_panoya_girmez():
     assert not pano.yaz("Xk9!mQ27pLz", "mac")
     assert pano.gecmis() == []
+
+
+def test_hatali_yazma_veritabanini_acik_islemde_birakmaz(servis):
+    import sqlite3
+
+    import db
+    import pytest
+    gid = db.yaz("INSERT INTO gorevler (metin) VALUES ('x')")
+    with pytest.raises(sqlite3.Error):
+        db.yaz("UPDATE gorevler SET zaman=? WHERE id=?", ["liste"], gid)
+    assert not db._b.in_transaction
+
+
+def test_bozuk_ayar_dosyasi_ezilmez(servis):
+    import ayarlar
+    ayarlar.YOL.write_text('{"cevap_seviyesi": 1, ')
+    ayarlar.yaz("ekran_bosta_dk", 40)
+    bozuk = ayarlar.YOL.with_suffix(".json.bozuk")
+    assert "cevap_seviyesi" in bozuk.read_text() and ayarlar.al("ekran_bosta_dk") == 40
+    bozuk.unlink()

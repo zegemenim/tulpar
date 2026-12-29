@@ -6,6 +6,7 @@ import re
 import threading
 import time
 
+import dosya
 import para
 
 DOSYA = pathlib.Path.home() / "tulpar/veri/bildirim.jsonl"
@@ -80,7 +81,7 @@ def yaz(paket, baslik, metin, tur="bildirim", zaman=None):
             del _son[k]
         g = _yukle() + [{"paket": paket, "baslik": baslik, "metin": metin, "tur": tur, "zaman": zaman or simdi}]
         DOSYA.parent.mkdir(parents=True, exist_ok=True)
-        DOSYA.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in g) + "\n")
+        dosya.yaz(DOSYA, "\n".join(json.dumps(x, ensure_ascii=False) for x in g) + "\n")
         DOSYA.chmod(0o600)
     para.isle(paket, baslik, metin, zaman or simdi)
     return True

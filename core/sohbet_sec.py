@@ -5,9 +5,18 @@ import curses
 import json
 import pathlib
 
+import dosya
+
 VERI = pathlib.Path.home() / "tulpar/veri"
 MODLAR = ["tam", "onemli", "kapali"]
 ETIKET = {"tam": "TAM     ", "onemli": "ÖNEMLİ  ", "kapali": "KAPALI  "}
+
+
+def _oku(ad):
+    try:
+        return json.loads((VERI / ad).read_text())
+    except FileNotFoundError:
+        return {}
 
 
 def yukle():
@@ -35,10 +44,13 @@ def yukle():
 
 
 def kaydet(satirlar):
-    (VERI / "haric.json").write_text(json.dumps(
-        {"sohbetler": [s["id"] for s in satirlar if s["mod"] == "kapali"]}, ensure_ascii=False))
-    (VERI / "sohbet-modlari.json").write_text(json.dumps(
-        {s["id"]: s["mod"] for s in satirlar if s["mod"] != "kapali"}, ensure_ascii=False))
+    # listede görünmeyen sohbetlerin (uygulamadan kapatılan, sonradan eklenen) seçimi korunur; yoksa kapalı sohbet açılırdı
+    gorunen = {s["id"] for s in satirlar}
+    haric, modlar = _oku("haric.json").get("sohbetler", []), _oku("sohbet-modlari.json")
+    dosya.yaz(VERI / "haric.json", json.dumps(
+        {"sohbetler": [j for j in haric if j not in gorunen] + [s["id"] for s in satirlar if s["mod"] == "kapali"]}, ensure_ascii=False))
+    dosya.yaz(VERI / "sohbet-modlari.json", json.dumps(
+        {**{j: m for j, m in modlar.items() if j not in gorunen}, **{s["id"]: s["mod"] for s in satirlar if s["mod"] != "kapali"}}, ensure_ascii=False))
     (VERI / "haric-onaylandi").write_text("ok")
 
 

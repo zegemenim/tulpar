@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 
 import ayarlar
 import db
+import dosya
 import egitim_verisi
 import llm
 import ozet
@@ -31,6 +32,7 @@ from kuyruk import Is, log
 VERI = pathlib.Path.home() / "tulpar/veri"
 router = APIRouter()
 _onay_kilit = threading.Lock()
+_mod_kilit = threading.Lock()
 _baglam = {}  # kuyruk ve istemler tulpar.py'den bağlanır
 
 
@@ -342,17 +344,18 @@ def sohbet_mod(sid: str, govde: dict = Body(...)):
     mod = govde.get("mod")
     if mod not in ("tam", "onemli", "kapali"):
         raise HTTPException(400, "mod: tam | onemli | kapali")
-    modlar = {k: v for k, v in _modlar().items() if v != "kapali"}
-    haric_yol = VERI / "haric.json"
-    haric = set(json.loads(haric_yol.read_text()).get("sohbetler", [])) if haric_yol.exists() else set()
-    if mod == "kapali":
-        haric.add(sid)
-        modlar.pop(sid, None)
-    else:
-        haric.discard(sid)
-        modlar[sid] = mod
-    haric_yol.write_text(json.dumps({"sohbetler": sorted(haric)}, ensure_ascii=False))
-    (VERI / "sohbet-modlari.json").write_text(json.dumps(modlar, ensure_ascii=False))
+    with _mod_kilit:  # aynı anda iki sohbetin modu değişirse biri diğerini (ör. yeni KAPALI yapılanı) ezmesin
+        modlar = {k: v for k, v in _modlar().items() if v != "kapali"}
+        haric_yol = VERI / "haric.json"
+        haric = set(json.loads(haric_yol.read_text()).get("sohbetler", [])) if haric_yol.exists() else set()
+        if mod == "kapali":
+            haric.add(sid)
+            modlar.pop(sid, None)
+        else:
+            haric.discard(sid)
+            modlar[sid] = mod
+        dosya.yaz(haric_yol, json.dumps({"sohbetler": sorted(haric)}, ensure_ascii=False))
+        dosya.yaz(VERI / "sohbet-modlari.json", json.dumps(modlar, ensure_ascii=False))
     log(f"sohbet modu degisti: {sid.split('@')[0][:6]}… -> {mod}")
     return {"tamam": True}
 
