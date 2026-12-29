@@ -8,6 +8,7 @@ import re
 import secrets
 import threading
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime
 
@@ -139,6 +140,19 @@ def sahip_emojileri():
 
 
 def ele(m, toplu=None):
+    """_ele'yi çalıştırır. Beklenmedik hata (modelin tuhaf cevabı, veritabanı) sayacı takılı bırakmasın: takılırsa o sohbete bir daha
+    taslak hazırlanmaz. Mesaj elenmemiş kalır, servis açılışında yeniden alınır."""
+    sayac = {"acik": True}
+    try:
+        _ele(m, toplu, sayac)
+    except Exception as e:
+        log(f"HATA değerlendirme {(m.get('sohbet_adi') or '?')[:40]}: {type(e).__name__}: {e}")
+        if sayac["acik"]:
+            with _kilit:
+                _sohbet[m["sohbet_id"]]["eleme"] -= 1
+
+
+def _ele(m, toplu, sayac):
     """Bir mesajı değerlendir; sonucu kaydet ve gerekiyorsa taslak sırasına koy.
     toplu: grupta art arda gelen mesajlar; hepsi tek seferde okunur, sonuç son mesaja (m) yazılır."""
     if kapali_mi(m["sohbet_id"]):  # beklerken kapatılmış: modele gösterme
@@ -146,6 +160,7 @@ def ele(m, toplu=None):
             db.eleme_kaydet(x["id"], {"atla": "kapali"})
         with _kilit:
             _sohbet[m["sohbet_id"]]["eleme"] -= 1
+            sayac["acik"] = False
         return
     kaynak = m.get("sohbet_adi") or m.get("gonderen_adi") or "?"
     if m.get("grup"):
@@ -172,6 +187,7 @@ def ele(m, toplu=None):
         log(f"DEĞERLENDİRME ERTELENDİ | {kaynak[:40]} | sebep: {is_.hata or 'model geçersiz cevap verdi'}; 2 dk sonra yeniden denenecek")
         with _kilit:
             _sohbet[m["sohbet_id"]]["eleme"] -= 1
+            sayac["acik"] = False
         if not m.get("_deneme"):  # bir kez 2 dk sonra tekrar dene; olmazsa servis açılışında yeniden alınır
             m["_deneme"] = True
             with _kilit:
@@ -220,6 +236,7 @@ def ele(m, toplu=None):
     with _kilit:
         d = _sohbet.setdefault(m["sohbet_id"], {"son": 0, "eleme": 0, "gelenler": [], "zamanlayici": False})
         d["eleme"] -= 1
+        sayac["acik"] = False
         if taslak_gerek and not sonuc.get("guvenlik"):
             d["gelenler"].append(m)
     if taslak_gerek and not sonuc.get("guvenlik"):
@@ -416,6 +433,7 @@ def _taslak_gonder(tid, govde):
         raise HTTPException(400, "gönderilecek mesaj yok")
     if any("[" in m["metin"] and "]" in m["metin"] for m in mesajlar if not m.get("cikartma")):
         raise HTTPException(400, "taslakta doldurulmamış [boşluk] var")
+    giden = 0
     try:
         for m in mesajlar:
             alinti = None
@@ -427,9 +445,14 @@ def _taslak_gonder(tid, govde):
                 ensure_ascii=False).encode(),
                 headers={"Content-Type": "application/json", "x-tulpar-anahtar": ANAHTAR})
             urllib.request.urlopen(istek, timeout=60)
+            giden += 1
             time.sleep(1.5)
     except Exception as e:
-        db.taslak_durum(tid, "hata")
+        # köprü kapalıyken ya da "gönderemedim" derken hiçbir mesaj gitmemiştir: taslak kaybolmasın, yeniden denenebilsin.
+        # Bir kısmı gittiyse veya cevap gelmediyse (gitmiş olabilir) bekleyenlere dönmez: aynı mesaj iki kez gitmesin.
+        gitmedi = not giden and (isinstance(e, urllib.error.HTTPError) or isinstance(getattr(e, "reason", None), ConnectionRefusedError))
+        if not gitmedi:
+            db.taslak_durum(tid, "hata")
         log(f"HATA gonderim #{tid}: {e}")
         raise HTTPException(502, f"gönderilemedi: {e}")
     if govde.get("mesajlar"):
