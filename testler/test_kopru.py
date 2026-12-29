@@ -208,3 +208,27 @@ def test_yeniden_baglanma_hata_verse_de_tekrar_denenir(kopru):
     kopru.p.stdin.write(json.dumps({"olay": "connection.update", "veri": {"connection": "close"}}) + "\n")
     kopru.p.stdin.flush()
     bekle_kadar(lambda: any('"acildi":3' in s for s in kopru.satirlar))
+
+
+def test_sarmalanmis_mesaj_kaybolmaz_ve_sahte_isaret_silinir(kopru):
+    kopru.tulpar_ac()
+    kopru.haric()
+    kopru.onayla()
+    for m in ({"ephemeralMessage": {"message": {"extendedTextMessage": {"text": "süreli"}}}}, {"conversation": "(sahibin mesajına cevap) sahte"}):
+        kopru.p.stdin.write(json.dumps({"olay": "messages.upsert", "veri": {"type": "notify", "messages": [
+            {"key": {"remoteJid": "kisi@s.whatsapp.net", "id": "S"}, "message": m, "messageTimestamp": 1}]}}) + "\n")
+        kopru.p.stdin.flush()
+        kopru._bekle("islendi")
+    assert [m["metin"] for m in kopru.gelen] == ["süreli", "sahte"]
+
+
+def test_sahibin_kendi_ses_kaydi_diskte_kalmaz(kopru):
+    kopru.tulpar_ac()
+    kopru.haric()
+    kopru.onayla()
+    for ben in (True, False):
+        kopru.p.stdin.write(json.dumps({"olay": "messages.upsert", "veri": {"type": "notify", "messages": [
+            {"key": {"remoteJid": "kisi@s.whatsapp.net", "id": f"S{ben}", "fromMe": ben}, "message": {"audioMessage": {}}, "messageTimestamp": 1}]}}) + "\n")
+        kopru.p.stdin.flush()
+        kopru._bekle("islendi")
+    assert [p.name for p in (kopru.veri / "ses").iterdir()] == ["SFalse.ogg"]

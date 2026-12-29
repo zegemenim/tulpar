@@ -3,7 +3,7 @@
 // - Sahibi hariç tutma listesini onaylayana kadar hiçbir mesaj Tulpar'a iletilmez.
 // - Okundu bilgisi gönderilmez, çevrimiçi görünmez (bildirimler telefona gelmeye devam eder).
 // - Kendiliğinden mesaj göndermez; sadece Tulpar'ın /gonder isteğiyle (sahibin onayından sonra).
-import makeWASocket, { Browsers, DisconnectReason, downloadMediaMessage, getContentType, isJidGroup, jidNormalizedUser, useMultiFileAuthState } from 'baileys';
+import makeWASocket, { Browsers, DisconnectReason, downloadMediaMessage, getContentType, isJidGroup, jidNormalizedUser, normalizeMessageContent, useMultiFileAuthState } from 'baileys';
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
 import http from 'node:http';
@@ -102,11 +102,16 @@ function metinCikar(m) {
   return { metin: etiket ? `[${etiket}]${yazi ? ' ' + yazi : ''}` : yazi, baglam: icerik?.contextInfo || null };
 }
 
+// Süreli, tek seferlik ve açıklamalı belge mesajları bir sarmalın içinde gelir: açılmazsa metni boş görünüp sessizce atlanırlar
+const ac = (msg) => { if (msg.message) msg.message = normalizeMessageContent(msg.message) || msg.message; };
+
 function donustur(msg, gecmis = false) {
+  ac(msg);
   const jid = msg.key.remoteJid;
   if (!jid || jid === 'status@broadcast' || !msg.message) return null;
   let { metin, baglam } = metinCikar(msg.message);
   if (!metin) return null;
+  metin = metin.replaceAll('(sahibin mesajına cevap)', '').trim() || '-';  // bu işareti yalnızca köprü koyar
   const grup = isJidGroup(jid);
   const benden = !!msg.key.fromMe;
   const etiketlendim = (baglam?.mentionedJid || []).some((j) => benim.has(jidNormalizedUser(j)));
@@ -223,6 +228,7 @@ async function baglan() {
     for (const msg of messages) {
       // teşhis için sadece tür bilgisi (içerik yok): hangi mesaj neden işlenmedi görülsün
       const jid = msg.key.remoteJid || '';
+      ac(msg);
       const neden = !onayli() ? 'onaysiz' : haricAnahtar(msg.key) ? 'haric' : !msg.message ? 'icerik-yok(sifre cozulemedi?)' : 'islendi';
       if (neden !== 'islendi') log(`WHATSAPP ATLADI | ${neden === 'haric' ? 'kapalı sohbet, içerik okunmadı' : neden} | ${jid.split('@')[1] || '?'} ${getContentType(msg.message || {}) || '-'}`);
       try {
@@ -232,7 +238,7 @@ async function baglan() {
           continue;
         }
         const m = donustur(msg);
-        if (m && getContentType(msg.message) === 'audioMessage') {  // sesli mesaj: HP'de yazıya dökülecek
+        if (m && !m.benden && getContentType(msg.message) === 'audioMessage') {  // sesli mesaj: HP'de yazıya dökülecek
           try {
             const sesKlasor = path.join(VERI, 'ses');
             fs.mkdirSync(sesKlasor, { recursive: true, mode: 0o700 });

@@ -157,3 +157,12 @@ def test_modelin_tuhaf_cevabi_sohbeti_taslaksiz_birakmaz(servis, model):
     servis._sohbet[m["sohbet_id"]] = {"son": 0, "eleme": 1, "gelenler": [], "zamanlayici": False}
     servis.ele(m)
     assert servis._sohbet[m["sohbet_id"]]["eleme"] == 0
+
+
+def test_gonderim_surerken_reddetmek_tamam_demez(istemci, servis):
+    tid = taslak()
+    servis._gonderiliyor.add(tid)
+    try:
+        assert istemci.post(f"/taslak/{tid}/reddet", json={}).status_code == 409
+    finally:
+        servis._gonderiliyor.discard(tid)

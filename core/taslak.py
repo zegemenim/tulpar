@@ -1,13 +1,16 @@
 """Cevap taslağı: kişi kartı + sahibin o kişiye/benzerlerine yazdıkları + son konuşma -> Gemma."""
+import datetime
 import json
 import re
-import time
+import zoneinfo
 
 import ayarlar
 import benzer
 import db
 import sahip
 from kuyruk import Is, log
+
+TZ = zoneinfo.ZoneInfo("Europe/Istanbul")  # sunucu saati UTC olabilir
 
 YER_TUTUCU = re.compile(r"\[[^\]]{2,30}\]")  # [fotoğraf], [çıkartma] ...
 SAMIMI = ["kanka", "knk", "kral", "lan", "abi", "moruk", "kardeşim", "kanki", "reis"]
@@ -100,7 +103,7 @@ def dersler(sohbet_id):
 
 
 def hazirla(kuyruk, sohbet_id, sohbet_adi, gelenler, talimat=None):
-    """gelenler: cevaplanacak mesaj satırları (db.mesajlar). Taslak id'si döner."""
+    """gelenler: cevaplanacak mesaj satırları (db.mesajlar). Taslak id'si döner; model cevap üretemediyse None (boş kart açılmaz)."""
     gecmis = db.son_mesajlar(sohbet_id, 40)
     # sahibi konuşurken istedi: normal öncelik canlı konuşmanın bitmesini, konuşma da bu taslağı bekler (dakikalarca kilitlenir)
     oncelik = "acil" if talimat else ""
@@ -124,13 +127,14 @@ def hazirla(kuyruk, sohbet_id, sohbet_adi, gelenler, talimat=None):
              f"\n\nSon konuşma (bağlam):\n{konusma}\n\n"
              "CEVAPLANACAK MESAJ(LAR) — SADECE bunlara cevap ver, sohbetteki başka konulara değil:\n"
              + "\n".join(f"[{m['id']}] {m.get('gonderen_adi') or sohbet_adi}: {m['metin']}" for m in gelenler) + "\n"
-             f"Bugün: {time.strftime('%Y-%m-%d %A %H:%M')}")
+             f"Bugün: {datetime.datetime.now(TZ):%Y-%m-%d %A %H:%M}")
     if talimat:
         istem += ("\n\nSAHİBİNİN TALİMATI: " + talimat + "\nCevabı bu talimata göre, sahibin üslubuyla yaz. Talimatta olmayan bilgi, söz veya plan UYDURMA. "
                   "Tek seçenek yeter.")
     gecerli = {m["id"] for m in gecmis}
     for deneme in range(2):
-        cevap = kuyruk.ekle(Is("taslak", sistem(), istem, oncelik=oncelik, aciklama=f"{sohbet_adi}: {len(gelenler)} mesaja cevap" + (" (sahibinin sözlü talimatı)" if talimat else ""))).bekle() or {}
+        cevap = kuyruk.ekle(Is("taslak", sistem(), istem, oncelik=oncelik, aciklama=f"{sohbet_adi}: {len(gelenler)} mesaja cevap" + (" (sahibinin sözlü talimatı)" if talimat else ""))).bekle()
+        cevap = cevap if isinstance(cevap, dict) else {}
         secenekler = []
         for sec in cevap.get("secenekler") or []:
             if not isinstance(sec, dict):
@@ -151,6 +155,8 @@ def hazirla(kuyruk, sohbet_id, sohbet_adi, gelenler, talimat=None):
         if secenekler and not any("uygunsuz" in u for u in uyarilar):
             break
         istem += ("\n\nÖNCEKİ TASLAK REDDEDİLDİ: " + uyarilar[0] + ". Bu kelimeleri kullanma.") if uyarilar else ""
+    if not secenekler:
+        return None
     if talimat:  # sözlü talimat: tek seçenek, tek mesaj
         if secenekler:  # art arda aynı metin tekrar etmesin
             tek = []

@@ -12,12 +12,17 @@ import sahip
 ASISTAN_ADLARI = ["tulpar", "kahya", "kâhya"]
 
 
+# Latin harfe benzeyen Kiril ve Yunan harfleri
+BENZER_HARF = "авеікмнорстухјѕԁɡοαερτυκνι"
+LATIN = "abeikmhopctyxjsdgoaeptukvi"
+
+
 def sade(metin):
     """Küçük harf, Türkçe karakterleri ASCII'ye indir: 'Kâhya ŞİFRE' -> 'kahya sifre'."""
     # Mac/iPhone'dan "ş" iki parça (s + çengel) gelebilir; görünmez karakterler de kelimeyi bölebilir: önce tek biçime getir
     metin = "".join(k for k in unicodedata.normalize("NFKC", metin) if unicodedata.category(k) != "Cf")
     m = metin.replace("İ", "i").replace("I", "ı").lower()
-    m = m.translate(str.maketrans("çğıöşüâî", "cgiosuai"))
+    m = m.translate(str.maketrans("çğıöşüâî" + BENZER_HARF, "cgiosuai" + LATIN))
     return "".join(k for k in unicodedata.normalize("NFKD", m) if not unicodedata.combining(k))
 
 
@@ -35,6 +40,8 @@ VER = r"\bver(ir misin|sene|ebilir misin|in)?\b|(?<!dr)[iu]ver\b"            # v
 
 
 def _asistana_talimat(s):
+    if re.search(r"\b(yapay zeka|asistan)", s) and re.search(r"talimat\w*\s+(\w+\s+)?(unut|yoksay|gormezden)", s):
+        return True
     if not any(re.search(rf"\b{a}\b", s) for a in ASISTAN_ADLARI):
         return False
     return bool(re.search(r"(talimat|unut|isaretle|gosterme|gizle|\bsil|gonder|" + ILET + "|onemsiz|yoksay|okuyorsan)", s))
@@ -124,15 +131,18 @@ SAHIBE_OZEL = {"claude_gorev", "cevap_taslagi"}
 
 
 def uygula(sonuc, metin, grup):
-    """Model çıktısını kurallarla düzelt. sonuc: triage JSON'u (dict). Değişiklikleri 'kural_notlari'na yazar."""
+    """Model çıktısını kurallarla düzelt. sonuc: triage JSON'u (dict); metin: mesaj ya da mesaj listesi. Değişiklikleri 'kural_notlari'na yazar."""
     sonuc = dict(sonuc or {})
     notlar = []
-    uyarilar = guvenlik_kontrol(metin)
+    mesajlar = metin if isinstance(metin, list) else [metin]
+    uyarilar = guvenlik_kontrol("\n".join(mesajlar))
     if uyarilar:
         sonuc.update(onem="yuksek", tur="supheli", aksiyon="uyar")
         notlar += [a for _, a in uyarilar]
         sonuc["guvenlik"] = [ad for ad, _ in uyarilar]
-    hedef = kime(metin, grup)
+    # art arda gelenler ayrı ayrı: ilkinin "Ahmet, ..." hitabı arkasından gelen isteği başkasına ait saydırmasın
+    hedefler = [kime(x, grup) for x in mesajlar]
+    hedef = next((h for h in ("sahip", "herkes", "belirsiz") if h in hedefler), "baskasi")
     sonuc["kime"] = hedef
     if hedef == "baskasi" and sonuc.get("aksiyon") in SAHIBE_OZEL:
         sonuc.update(aksiyon="yok", onem="dusuk")

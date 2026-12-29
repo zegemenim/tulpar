@@ -40,3 +40,32 @@ def test_onaya_sunulan_is_yapildi_diye_anlatilmaz(servis, model, monkeypatch):
     _, eylem, sistem = uygulama._arac_uygula("ornek projesinde hatayı düzelt", dogrudan=True)
     assert eylem["tur"] == "onay"
     assert "onayına sunuldu" in sistem and "Az önce şunu yaptın" not in sistem
+
+
+def _son_mesaj(metin, eylem=None):
+    sid = db.yaz("INSERT INTO asistan_sohbet (baslik, olusturma, guncel) VALUES ('x',0,0)")
+    db.yaz("INSERT INTO asistan_mesaj (sohbet_id, rol, metin, eylem, zaman) VALUES (?,'tulpar',?,?,1)", sid, metin, eylem and json.dumps(eylem))
+    return sid
+
+
+def test_disaridan_gelen_sorunun_tamami_is_yaptirmaz(istemci, model):
+    model.cevap = {"arac": "takvim_ekle", "parametreler": {"baslik": "ödeme"}}
+    istemci.post("/konus-akis", json={"metin": "tamam", "sohbet_id": _son_mesaj("takvime ekleyeyim mi?", {"tur": "arastirma_sonuc", "id": 1})})
+    assert db.oku("SELECT * FROM gorevler") == []
+    istemci.post("/konus-akis", json={"metin": "tamam", "sohbet_id": _son_mesaj("takvime ekleyeyim mi?")})
+    assert len(db.oku("SELECT * FROM gorevler")) == 1
+
+
+def test_captcha_uyarisi_arastirma_sonucu_sayilmaz(servis, monkeypatch):
+    import time
+
+    import uygulama
+    basladi = []
+    monkeypatch.setattr(uygulama, "_arastir", lambda soru, sid: basladi.append(soru))
+    sid = db.yaz("INSERT INTO asistan_sohbet (baslik, olusturma, guncel) VALUES ('x',0,0)")
+    for rol, metin, eylem in (("ben", "araştır", None), ("tulpar", "başladım", json.dumps({"tur": "arastirma", "id": sid}))):
+        db.yaz("INSERT INTO asistan_mesaj (sohbet_id, rol, metin, eylem, zaman) VALUES (?,?,?,?,?)", sid, rol, metin, eylem, time.time() - 9)
+    uygulama._arastirma_mesaji(sid, "araştır", "CAPTCHA çöz")
+    uygulama.arastirma_toparla()
+    from conftest import bekle_kadar
+    bekle_kadar(lambda: basladi == ["araştır"])
