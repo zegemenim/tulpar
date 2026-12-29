@@ -27,6 +27,7 @@ class Kopru:
         self.veri = ev / "tulpar/veri"
         self.veri.mkdir(parents=True)
         (self.veri / "anahtar").write_text("test-anahtari")
+        self.hatalar = []  # True: Tulpar sıradaki isteğe 500 döner
         self.gelen, self.cikti, self.sunucu = [], queue.Queue(), None
         self.tulpar_port, self.port = bos_port(), bos_port()
         izinli_portlar.update((self.tulpar_port, self.port))
@@ -70,12 +71,15 @@ class Kopru:
         raise AssertionError("".join(self.satirlar))
 
     def tulpar_ac(self):
-        gelen = self.gelen
+        gelen, hatalar = self.gelen, self.hatalar
 
         class Sunucu(BaseHTTPRequestHandler):
             def do_POST(self):
                 assert self.headers["x-tulpar-anahtar"] == "test-anahtari"
-                gelen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                govde = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if hatalar and hatalar.pop():
+                    return self.send_error(500)
+                gelen.append(govde)
                 self.send_response(200)
                 self.send_header("Content-Length", "2")
                 self.end_headers()
@@ -189,3 +193,18 @@ def test_haric_kisi_diger_kimligiyle_de_okunmaz(kopru):
     kopru._bekle("islendi")
     assert [m["metin"] for m in kopru.gelen] == ["eski açık"]
     assert "diger_kimlik" not in kopru.gelen[0]
+
+
+def test_tulpar_kaydedemezse_mesaj_yeniden_iletilir(kopru):
+    kopru.tulpar_ac()
+    kopru.haric()
+    kopru.onayla()
+    kopru.hatalar.extend([True, True])
+    kopru.mesaj_gelsin("veritabanı meşguldü")
+    assert [m["metin"] for m in kopru.gelen] == ["veritabanı meşguldü"]
+
+
+def test_yeniden_baglanma_hata_verse_de_tekrar_denenir(kopru):
+    kopru.p.stdin.write(json.dumps({"olay": "connection.update", "veri": {"connection": "close"}}) + "\n")
+    kopru.p.stdin.flush()
+    bekle_kadar(lambda: any('"acildi":3' in s for s in kopru.satirlar))
