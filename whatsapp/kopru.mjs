@@ -3,7 +3,7 @@
 // - Sahibi hariç tutma listesini onaylayana kadar hiçbir mesaj Tulpar'a iletilmez.
 // - Okundu bilgisi gönderilmez, çevrimiçi görünmez (bildirimler telefona gelmeye devam eder).
 // - Kendiliğinden mesaj göndermez; sadece Tulpar'ın /gonder isteğiyle (sahibin onayından sonra).
-import makeWASocket, { Browsers, DisconnectReason, downloadMediaMessage, getContentType, isJidGroup, jidNormalizedUser, useMultiFileAuthState } from 'baileys';
+import makeWASocket, { Browsers, DisconnectReason, downloadMediaMessage, getContentType, isJidGroup, jidNormalizedUser, normalizeMessageContent, useMultiFileAuthState } from 'baileys';
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
 import http from 'node:http';
@@ -62,9 +62,12 @@ const haricAnahtar = (key) => haricMi(key?.remoteJid || '') || (!!key?.remoteJid
 const BEKLEME_MS = 5000;
 /** Tulpar kapalıysa (güncelleme, yeniden başlatma) mesaj kaybolmasın: yarım saat boyunca yeniden dener. */
 async function tulparaGonder(veri) {
+  let hatali = 0;
   for (let deneme = 0; deneme < 360; deneme++) {
     if (deneme) await bekle(BEKLEME_MS);
-    if (await tulparaDene(veri, deneme)) return;
+    const sonuc = await tulparaDene(veri, deneme);
+    if (sonuc === 'tamam') return;
+    if (sonuc === 'hata' && ++hatali >= 12) return log('HATA Tulpar bir mesajı kaydedemedi, atlandı');  // tek sorunlu mesaj diğerlerini tutmasın
   }
   log('HATA Tulpar yarım saattir kapalı, bir mesaj iletilemedi');
 }
@@ -74,8 +77,13 @@ function tulparaDene(veri, deneme) {
     const govde = Buffer.from(JSON.stringify(veri));
     const r = http.request(TULPAR + '/mesaj', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': govde.length, 'x-tulpar-anahtar': ANAHTAR },
-    }, (y) => { y.resume(); y.on('end', () => ok(true)); });
-    r.on('error', (e) => { if (!deneme) log(`HATA Tulpar'a iletilemedi, yeniden denenecek: ${e.message}`); ok(false); });
+    }, (y) => {
+      y.resume();
+      y.on('end', () => ok(y.statusCode < 500 ? 'tamam' : 'hata'));  // 5xx: Tulpar mesajı kaydedemedi (ör. veritabanı meşgul), yeniden dene
+      y.on('close', () => ok('hata'));  // cevap yarıda kesildi; 'end' geldiyse etkisiz
+    });
+    r.setTimeout(30000, () => r.destroy(new Error('cevap gelmedi')));  // yoksa donan bir istek arkasındaki bütün mesajları tutar
+    r.on('error', (e) => { if (!deneme) log(`HATA Tulpar'a iletilemedi, yeniden denenecek: ${e.message}`); ok('kapali'); });
     r.end(govde);
   });
 }
@@ -94,11 +102,16 @@ function metinCikar(m) {
   return { metin: etiket ? `[${etiket}]${yazi ? ' ' + yazi : ''}` : yazi, baglam: icerik?.contextInfo || null };
 }
 
+// Süreli, tek seferlik ve açıklamalı belge mesajları bir sarmalın içinde gelir: açılmazsa metni boş görünüp sessizce atlanırlar
+const ac = (msg) => { if (msg.message) msg.message = normalizeMessageContent(msg.message) || msg.message; };
+
 function donustur(msg, gecmis = false) {
+  ac(msg);
   const jid = msg.key.remoteJid;
   if (!jid || jid === 'status@broadcast' || !msg.message) return null;
   let { metin, baglam } = metinCikar(msg.message);
   if (!metin) return null;
+  metin = metin.replaceAll('(sahibin mesajına cevap)', '').trim() || '-';  // bu işareti yalnızca köprü koyar
   const grup = isJidGroup(jid);
   const benden = !!msg.key.fromMe;
   const etiketlendim = (baglam?.mentionedJid || []).some((j) => benim.has(jidNormalizedUser(j)));
@@ -153,6 +166,14 @@ async function cikartmaKaydet(msg, jid) {
   } catch (e) { log(`HATA cikartma kaydi: ${e.message}`); }
 }
 
+/** Bağlantı kurulurken hata çıkarsa (oturum dosyası okunamadı vb.) vazgeçme: köprü açık görünüp sonsuza kadar kopuk kalmasın. */
+async function yenidenBaglan() {
+  for (;;) {
+    await bekle(BEKLEME_MS);
+    try { return await baglan(); } catch (e) { log(`HATA yeniden baglanma: ${e.message}`); }
+  }
+}
+
 async function baglan() {
   const { state, saveCreds } = await useMultiFileAuthState(path.join(VERI, 'wa-oturum-baileys'));
   sock = makeWASocket({
@@ -186,8 +207,7 @@ async function baglan() {
         process.exit(1);
       }
       log(`WhatsApp baglantisi koptu (${kod}), yeniden baglaniliyor`);
-      await bekle(5000);
-      baglan();
+      await yenidenBaglan();
     }
   });
   sock.ev.on('contacts.upsert', (kisiler) => { for (const k of kisiler) adKaydet(k.id, k.name || k.notify, false); });
@@ -208,6 +228,7 @@ async function baglan() {
     for (const msg of messages) {
       // teşhis için sadece tür bilgisi (içerik yok): hangi mesaj neden işlenmedi görülsün
       const jid = msg.key.remoteJid || '';
+      ac(msg);
       const neden = !onayli() ? 'onaysiz' : haricAnahtar(msg.key) ? 'haric' : !msg.message ? 'icerik-yok(sifre cozulemedi?)' : 'islendi';
       if (neden !== 'islendi') log(`WHATSAPP ATLADI | ${neden === 'haric' ? 'kapalı sohbet, içerik okunmadı' : neden} | ${jid.split('@')[1] || '?'} ${getContentType(msg.message || {}) || '-'}`);
       try {
@@ -217,7 +238,7 @@ async function baglan() {
           continue;
         }
         const m = donustur(msg);
-        if (m && getContentType(msg.message) === 'audioMessage') {  // sesli mesaj: HP'de yazıya dökülecek
+        if (m && !m.benden && getContentType(msg.message) === 'audioMessage') {  // sesli mesaj: HP'de yazıya dökülecek
           try {
             const sesKlasor = path.join(VERI, 'ses');
             fs.mkdirSync(sesKlasor, { recursive: true, mode: 0o700 });
@@ -270,4 +291,4 @@ http.createServer((istek, yanit) => {
 }).listen(8099, '127.0.0.1');
 
 process.on('unhandledRejection', (e) => log(`HATA kopru: ${e && e.message}`));
-baglan();
+baglan().catch((e) => { log(`HATA baglanma: ${e.message}`); return yenidenBaglan(); });

@@ -45,7 +45,7 @@ def _coz(dosya):
     """Her türlü ses dosyasını (ogg/opus, m4a, wav) ffmpeg ile 16 kHz mono'ya çözer.
     faster-whisper'ın kendi çözücüsü yeni PyAV sürümleriyle uyumsuz olduğu için bunu kullanıyoruz."""
     ham = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(dosya), "-f", "s16le", "-ac", "1",
-                          "-ar", "16000", "-"], capture_output=True, check=True).stdout
+                          "-ar", "16000", "-"], capture_output=True, check=True, timeout=300).stdout
     return np.frombuffer(ham, np.int16).astype(np.float32) / 32768.0
 
 

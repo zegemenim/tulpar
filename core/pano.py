@@ -6,6 +6,7 @@ import pathlib
 import threading
 import time
 
+import dosya
 import para
 from egitim_verisi import _sifre_gibi
 
@@ -46,8 +47,7 @@ def _iz(metin):
 
 def _kaydet(g):
     DOSYA.parent.mkdir(parents=True, exist_ok=True)
-    DOSYA.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in g) + "\n", encoding="utf-8")
-    DOSYA.chmod(0o600)
+    dosya.yaz(DOSYA, "\n".join(json.dumps(x, ensure_ascii=False) for x in g) + "\n")
 
 
 def yaz(metin, kaynak, kod=False):

@@ -22,3 +22,11 @@ def test_eski_kayitlar_mesaj_zamanina_gore_gelir(istemci):
     db.yaz("UPDATE mesajlar SET eleme=? WHERE id=?", '{"onem": "yuksek"}', m["id"])
     assert len(istemci.get("/bildirimler", params={"sonra": time.time() - 90}).json()["onemli"]) == 1
     assert istemci.get("/bildirimler", params={"sonra": time.time() - 30}).json()["onemli"] == []
+
+
+def test_biriken_onemli_mesajlarin_hepsi_bildirilir(istemci):
+    for _ in range(25):
+        m = mesaj("önemli")
+        db.mesaj_kaydet(m)
+        db.eleme_kaydet(m["id"], {"onem": "yuksek"})
+    assert len(istemci.get("/bildirimler?sonra=1").json()["onemli"]) == 25

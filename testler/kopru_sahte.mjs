@@ -21,5 +21,11 @@ export const DisconnectReason = { loggedOut: 401 };
 export const downloadMediaMessage = async () => Buffer.from('uydurma');
 export const getContentType = (m) => (m ? Object.keys(m)[0] : undefined);
 export const isJidGroup = (j) => !!j?.endsWith('@g.us');
+export const normalizeMessageContent = (m) => m?.ephemeralMessage?.message || m?.documentWithCaptionMessage?.message || m;
 export const jidNormalizedUser = (j) => j;
-export const useMultiFileAuthState = async () => ({ state: {}, saveCreds: () => {} });
+let acilis = 0;
+export const useMultiFileAuthState = async () => {
+  if (acilis++ === 1) throw new Error('uydurma oturum hatası');  // ilk yeniden bağlanma başarısız
+  yaz({ acildi: acilis });
+  return { state: {}, saveCreds: () => {} };
+};

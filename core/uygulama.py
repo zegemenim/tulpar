@@ -9,10 +9,12 @@ import threading
 import time
 
 from fastapi import APIRouter, Body, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
 import ayarlar
 import db
+import dosya
 import egitim_verisi
 import llm
 import ozet
@@ -31,6 +33,7 @@ from kuyruk import Is, log
 VERI = pathlib.Path.home() / "tulpar/veri"
 router = APIRouter()
 _onay_kilit = threading.Lock()
+_mod_kilit = threading.Lock()
 _baglam = {}  # kuyruk ve istemler tulpar.py'den bağlanır
 
 
@@ -149,14 +152,17 @@ def onay_karar(oid: int, govde: dict = Body(...)):
     if not o:
         raise HTTPException(404, "yok")
     o = o[0]
-    if karar == "geri":  # reddedilenler listesinden geri al
-        db.yaz("UPDATE onaylar SET durum='bekliyor', karar=NULL WHERE id=?", oid)
-        return {"tamam": True}
-    durum = "onaylandi" if karar == "onay" else "reddedildi"
     with _onay_kilit:  # çift dokunuş: aynı iş iki kez başlamasın, görev iki kez eklenmesin
-        if karar == "onay" and db.oku("SELECT durum FROM onaylar WHERE id=?", oid)[0]["durum"] == "onaylandi":
+        simdiki = db.oku("SELECT durum FROM onaylar WHERE id=?", oid)[0]["durum"]
+        durum = {"onay": "onaylandi", "red": "reddedildi", "geri": "bekliyor"}[karar]
+        if simdiki == durum:
             return {"tamam": True}
-        db.yaz("UPDATE onaylar SET durum=?, karar=? WHERE id=?", durum, time.time(), oid)
+        # eski ekrandan gelen karar: reddedilmiş iş başlamasın, onaylanıp başlamış iş geri alınıp ikinci kez başlatılmasın
+        if simdiki != ("reddedildi" if karar == "geri" else "bekliyor"):
+            raise HTTPException(409, f"bu kart zaten {'onaylandı' if simdiki == 'onaylandi' else 'reddedildi'}")
+        db.yaz("UPDATE onaylar SET durum=?, karar=? WHERE id=?", durum, None if karar == "geri" else time.time(), oid)
+    if karar == "geri":  # reddedilenler listesinden geri al
+        return {"tamam": True}
     if karar == "onay" and o["tur"] == "takvim":
         v = json.loads(o["veri"] or "{}")
         zaman = " ".join(x for x in (v.get("tarih"), v.get("saat")) if x) or None
@@ -167,7 +173,7 @@ def onay_karar(oid: int, govde: dict = Body(...)):
         if v.get("klasor"):  # konuşmadan gelen iş: proje ve konuşma seçilmiş, Mac'te başlat
             durum = claude_kod.baslat(v, v.get("sohbet"), oid)
             if not str(durum).startswith("baslatildi"):
-                db.yaz("UPDATE onaylar SET durum='bekliyor', karar=NULL WHERE id=?", oid)  # Mac açılınca yeniden onaylanabilsin
+                db.yaz("UPDATE onaylar SET durum='bekliyor', karar=NULL WHERE id=? AND durum='onaylandi'", oid)  # Mac açılınca yeniden onaylanabilsin
                 raise HTTPException(502, f"Claude Code başlatılamadı: {durum}")
         else:  # WhatsApp'tan gelen iş isteği: şimdilik görev listesine
             db.yaz("INSERT INTO gorevler (metin,zaman,kaynak,olusturma) VALUES (?,?,?,?)",
@@ -175,10 +181,20 @@ def onay_karar(oid: int, govde: dict = Body(...)):
     if karar == "onay" and o["tur"] == "taslak_teklif":
         mesaj = db.oku("SELECT * FROM mesajlar WHERE id=?", o["mesaj_id"])
         if mesaj:
-            threading.Thread(target=_baglam["taslak_hazirla"], args=(mesaj[0],), daemon=True).start()
+            threading.Thread(target=_karttan_taslak, args=(mesaj[0], oid), daemon=True).start()
             log(f"taslak isteniyor (onay #{oid}): {o['sohbet_adi']}")
     log(f"onay #{oid} {durum}")
     return {"tamam": True}
+
+
+def _karttan_taslak(m, oid):
+    """"Taslak hazırlayayım mı?" kartı onaylandı. Hazırlanamazsa kart geri gelir; sahibi taslak bekleyip durmasın."""
+    try:
+        if _baglam["taslak_hazirla"](m) or m["sohbet_id"] in egitim_verisi.haric():
+            return
+    except Exception as e:  # noqa: BLE001
+        log(f"HATA karttan taslak: {type(e).__name__}: {e}")
+    db.yaz("UPDATE onaylar SET durum='bekliyor', karar=NULL, olusturma=? WHERE id=? AND durum='onaylandi'", time.time(), oid)
 
 
 @router.get("/claude/projeler")
@@ -211,6 +227,8 @@ def cihaz_liste():
 
 @router.post("/cihaz/komut")
 def cihaz_komut(govde: dict = Body(...)):
+    if str(govde.get("islem")).startswith("claude"):  # Claude Code işi yalnızca onay kartıyla başlar
+        raise HTTPException(403, "bu iş onay kartından başlatılır")
     return {"durum": cihaz.komut(str(govde.get("hedef")), str(govde.get("islem")), govde.get("deger"))}
 
 
@@ -342,17 +360,18 @@ def sohbet_mod(sid: str, govde: dict = Body(...)):
     mod = govde.get("mod")
     if mod not in ("tam", "onemli", "kapali"):
         raise HTTPException(400, "mod: tam | onemli | kapali")
-    modlar = {k: v for k, v in _modlar().items() if v != "kapali"}
-    haric_yol = VERI / "haric.json"
-    haric = set(json.loads(haric_yol.read_text()).get("sohbetler", [])) if haric_yol.exists() else set()
-    if mod == "kapali":
-        haric.add(sid)
-        modlar.pop(sid, None)
-    else:
-        haric.discard(sid)
-        modlar[sid] = mod
-    haric_yol.write_text(json.dumps({"sohbetler": sorted(haric)}, ensure_ascii=False))
-    (VERI / "sohbet-modlari.json").write_text(json.dumps(modlar, ensure_ascii=False))
+    with _mod_kilit:  # aynı anda iki sohbetin modu değişirse biri diğerini (ör. yeni KAPALI yapılanı) ezmesin
+        modlar = {k: v for k, v in _modlar().items() if v != "kapali"}
+        haric_yol = VERI / "haric.json"
+        haric = set(json.loads(haric_yol.read_text()).get("sohbetler", [])) if haric_yol.exists() else set()
+        if mod == "kapali":
+            haric.add(sid)
+            modlar.pop(sid, None)
+        else:
+            haric.discard(sid)
+            modlar[sid] = mod
+        dosya.yaz(haric_yol, json.dumps({"sohbetler": sorted(haric)}, ensure_ascii=False))
+        dosya.yaz(VERI / "sohbet-modlari.json", json.dumps(modlar, ensure_ascii=False))
     log(f"sohbet modu degisti: {sid.split('@')[0][:6]}… -> {mod}")
     return {"tamam": True}
 
@@ -406,7 +425,7 @@ def _arastirma_mesaji(sid, soru, metin):
     if not sid or not db.oku("SELECT id FROM asistan_sohbet WHERE id=?", sid):
         return
     db.yaz("INSERT INTO asistan_mesaj (sohbet_id, rol, metin, eylem, zaman) VALUES (?,?,?,?,?)", sid, "tulpar", metin,
-           json.dumps({"tur": "arastirma_sonuc", "id": sid}), time.time())
+           json.dumps({"tur": "arastirma_sonuc", "id": sid, "ara": True}), time.time())
     db.yaz("UPDATE asistan_sohbet SET guncel=? WHERE id=?", time.time(), sid)
     log(f"arastirma uyarisi #{sid}: {metin[:60]}")
 
@@ -511,7 +530,7 @@ def arastirma_toparla():
         sid = satir["sohbet_id"]
         bekleyen = db.oku("""SELECT m.id, m.zaman FROM asistan_mesaj m WHERE m.sohbet_id=? AND m.eylem LIKE '%"arastirma"%'
                              AND NOT EXISTS (SELECT 1 FROM asistan_mesaj r WHERE r.sohbet_id=m.sohbet_id AND r.zaman>m.zaman
-                                             AND r.eylem LIKE '%arastirma_sonuc%') ORDER BY m.id DESC LIMIT 1""", sid)
+                                             AND r.eylem LIKE '%arastirma_sonuc%' AND r.eylem NOT LIKE '%"ara"%') ORDER BY m.id DESC LIMIT 1""", sid)
         if not bekleyen:
             continue
         soru = db.oku("SELECT metin FROM asistan_mesaj WHERE sohbet_id=? AND rol='ben' AND id<? ORDER BY id DESC LIMIT 1", sid, bekleyen[0]["id"])
@@ -672,6 +691,9 @@ def konus_akis(govde: dict = Body(...)):
     db.yaz("INSERT INTO asistan_mesaj (sohbet_id, rol, metin, zaman) VALUES (?,?,?,?)", sid, "ben", metin, simdi)
     # Tulpar son mesajında bir şey sorduysa bu mesaj o işin devamıdır: araç kararını atlama
     devam = bool(gecmis) and gecmis[-1][0] == "assistant" and gecmis[-1][1].rstrip().endswith("?")
+    son = db.oku("SELECT eylem FROM asistan_mesaj WHERE sohbet_id=? AND rol='tulpar' ORDER BY id DESC LIMIT 1", sid)
+    if son and "arastirma_sonuc" in (son[0]["eylem"] or ""):  # soru web'den/Claude Code'dan gelen metnin: "tamam" ona onay sayılıp iş yaptırmasın
+        devam = False
 
     def uret():
         yield json.dumps({"tur": "basladi", "sohbet_id": sid}) + "\n"
@@ -706,7 +728,8 @@ def konus_akis(govde: dict = Body(...)):
                tum, json.dumps(eylem) if eylem else None, time.time())
         db.yaz("UPDATE asistan_sohbet SET guncel=? WHERE id=?", time.time(), sid)
         threading.Thread(target=_ozetle_gerekirse, args=(sid,), daemon=True).start()
-        threading.Thread(target=_hafizaya_yaz, args=(sid, metin, tum), daemon=True).start()
+        if arac != "whatsapp_ozet":  # başkalarının yazdıkları sahibin kalıcı bilgisi sayılmasın
+            threading.Thread(target=_hafizaya_yaz, args=(sid, metin, tum), daemon=True).start()
         log(f"konusma (akis) #{sid}: {metin[:50]} -> {arac}")
         yield json.dumps({"tur": "son", "soru": tum.endswith("?")}) + "\n"
 
@@ -729,7 +752,7 @@ async def ses_yaziya(istek: Request):
     with tempfile.NamedTemporaryFile(suffix=".m4a", dir=VERI, delete=True) as f:
         f.write(veri)
         f.flush()
-        metin = ses.yaziya_dok(f.name)
+        metin = await run_in_threadpool(ses.yaziya_dok, f.name)  # doğrudan çağrılırsa döküm bitene kadar bütün sunucu donar
     return {"metin": metin}
 
 
@@ -739,7 +762,7 @@ def bildirimler(sonra: float = 0):
     simdi = time.time()  # sorgulardan önce: bu arada eklenen kayıt bir sonraki yoklamada gelsin, arada kaybolmasın
     yeni = db.oku("""SELECT id, sohbet_adi, metin, zaman, eleme FROM mesajlar WHERE benden=0 AND eleme LIKE '%"onem": "yuksek"%'
                      AND COALESCE(json_extract(eleme, '$.eleme_zamani'), zaman)>? AND COALESCE(json_extract(eleme, '$.eleme_zamani'), zaman)<=?
-                     ORDER BY zaman LIMIT 20""", sonra, simdi)
+                     ORDER BY zaman""", sonra, simdi)
     for y in yeni:
         y["eleme"] = json.loads(y["eleme"])
     taslak = db.oku("SELECT id, sohbet_adi, ozet, olusturma FROM taslaklar WHERE durum='bekliyor' AND olusturma>? AND olusturma<=?", sonra, simdi)

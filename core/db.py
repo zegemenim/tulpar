@@ -97,10 +97,8 @@ _b = baglan()
 
 
 def yaz(sql, *p):
-    with _kilit:
-        c = _b.execute(sql, p)
-        _b.commit()
-        return c.lastrowid
+    with _kilit, _b:  # hatada geri alır: açık kalan işlem sonraki bütün yazmaları "database is locked" ile düşürebiliyordu
+        return _b.execute(sql, p).lastrowid
 
 
 def oku(sql, *p):

@@ -120,3 +120,49 @@ def test_olmayan_secenek_baska_secenegi_gondermez(istemci, kopru):
     for sira in (-1, 2, "0"):
         assert istemci.post(f"/taslak/{tid}/gonder", json={"secenek": sira}).status_code == 400
     assert kopru == [] and len(db.taslaklar("bekliyor")) == 1
+
+
+def _kopru_hatasi(servis, monkeypatch, kacinci, hata):
+    say = []
+
+    def ac(istek, timeout=None):
+        say.append(1)
+        if len(say) == kacinci:
+            raise hata
+    monkeypatch.setattr(servis.urllib.request, "urlopen", ac)
+
+
+def test_kopru_kapaliyken_onaylanan_taslak_kaybolmaz(istemci, servis, monkeypatch):
+    from urllib.error import HTTPError, URLError
+    tid = taslak()
+    for hata in (URLError(ConnectionRefusedError()), HTTPError("u", 500, "x", {}, None)):
+        _kopru_hatasi(servis, monkeypatch, 1, hata)
+        assert istemci.post(f"/taslak/{tid}/gonder", json={}).status_code == 502
+        assert [t["id"] for t in db.taslaklar("bekliyor")] == [tid]
+
+
+def test_gitmis_olabilecek_taslak_yeniden_gonderilebilir_gorunmez(istemci, servis, monkeypatch):
+    from urllib.error import URLError
+    for kacinci, hata in ((2, URLError(ConnectionRefusedError())), (1, TimeoutError())):
+        tid = taslak()
+        _kopru_hatasi(servis, monkeypatch, kacinci, hata)
+        assert istemci.post(f"/taslak/{tid}/gonder", json={}).status_code == 502
+        assert db.taslaklar("bekliyor") == []
+
+
+def test_modelin_tuhaf_cevabi_sohbeti_taslaksiz_birakmaz(servis, model):
+    m = mesaj("selam")
+    db.mesaj_kaydet(m)
+    model.cevap = {"onem": "dusuk", "aksiyon": "yok", "ozet": 5, "tepki": ["x"]}
+    servis._sohbet[m["sohbet_id"]] = {"son": 0, "eleme": 1, "gelenler": [], "zamanlayici": False}
+    servis.ele(m)
+    assert servis._sohbet[m["sohbet_id"]]["eleme"] == 0
+
+
+def test_gonderim_surerken_reddetmek_tamam_demez(istemci, servis):
+    tid = taslak()
+    servis._gonderiliyor.add(tid)
+    try:
+        assert istemci.post(f"/taslak/{tid}/reddet", json={}).status_code == 409
+    finally:
+        servis._gonderiliyor.discard(tid)

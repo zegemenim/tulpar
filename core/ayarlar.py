@@ -5,6 +5,8 @@ import os
 import pathlib
 import threading
 
+import dosya
+
 YOL = pathlib.Path.home() / "tulpar/veri/ayarlar.json"
 
 # anahtar: (bölüm, kısa ad, açıklama, varsayılan, en az, en çok)
@@ -65,10 +67,13 @@ def yaz(anahtar, deger):
     with _kilit:
         try:
             mevcut = json.loads(YOL.read_text())
-        except (FileNotFoundError, json.JSONDecodeError):
+        except FileNotFoundError:
+            mevcut = {}
+        except json.JSONDecodeError:  # bozuk dosyayı ezme: diğer ayarlar elle kurtarılabilsin
+            os.replace(YOL, YOL.with_suffix(".json.bozuk"))
             mevcut = {}
         mevcut[anahtar] = deger
-        YOL.write_text(json.dumps(mevcut, ensure_ascii=False, indent=1))
+        dosya.yaz(YOL, json.dumps(mevcut, ensure_ascii=False, indent=1))
     return deger
 
 

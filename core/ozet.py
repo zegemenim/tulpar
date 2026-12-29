@@ -10,6 +10,7 @@ import time
 import zoneinfo
 
 import db
+import dosya
 import kurallar
 import sahip
 from egitim_verisi import haric
@@ -125,11 +126,11 @@ def hazirla(kuyruk, saat=24, en_cok=20):
             sonuc["sohbetler"].append({"ad": g["ad"], "grup": bool(g["grup"]), "mesaj": len(g["mesajlar"]), "ozet": k["ozet"],
                                        "cevap_gerekli": gerekli, "ne": k.get("ne") if gerekli else None,
                                        "onem": k.get("onem") if k.get("onem") in ("yuksek", "orta", "dusuk") else "orta"})
-            DOSYA.write_text(json.dumps(sonuc, ensure_ascii=False))
+            dosya.yaz(DOSYA, json.dumps(sonuc, ensure_ascii=False))
         sonuc["hazirlaniyor"] = False
         sira = {"yuksek": 0, "orta": 1, "dusuk": 2}
         sonuc["sohbetler"].sort(key=lambda s: (not s["cevap_gerekli"], sira[s["onem"]]))  # cevap bekleyenler, sonra önem
-        DOSYA.write_text(json.dumps(sonuc, ensure_ascii=False))
+        dosya.yaz(DOSYA, json.dumps(sonuc, ensure_ascii=False))
         log(f"WhatsApp özeti hazır: {len(sonuc['sohbetler'])} sohbet")
     finally:
         _durum["calisiyor"] = False
